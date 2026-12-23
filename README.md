@@ -64,12 +64,14 @@ devsecops-platform/
 ├── k8s/                  # Kubernetes manifests (Deployment, Service, ConfigMap/Secret)
 ├── ci/                   # CI/CD pipeline definition files and runners
 │   ├── run-sast.ps1      # Semgrep SAST execution & reporting runner
+│   ├── run-quality-gate.ps1 # SonarQube Quality Gate scanner & reporting runner
 │   ├── simulate-pipeline.ps1 # Multi-stage pipeline execution simulator
-│   └── verify-sast-gates.ps1 # Before / After automated demonstration harness
-├── reports/              # SAST reports (JSON / SARIF)
+│   ├── verify-sast-gates.ps1 # Phase 3 Before / After verification harness
+│   └── verify-quality-gates.ps1 # Phase 4 Before / After verification harness
+├── reports/              # SAST & Quality Gate reports (JSON / SARIF, gitignored)
 ├── security/
 │   ├── semgrep/          # Custom Semgrep rules and scan policies
-│   └── sonar/            # sonar-project.properties and quality gate configs
+│   └── sonar/            # Docker Compose, Quality Gate policy & bootstrap script
 ├── monitoring/
 │   ├── wazuh/            # Wazuh manager and agent configurations (ossec.conf, rules)
 │   └── elk/              # Elasticsearch, Logstash/Filebeat, and exported Kibana dashboards
@@ -87,7 +89,7 @@ devsecops-platform/
 - [x] **Phase 1 — Target Application and Dockerization**: Web application with documented vulnerabilities and secure Dockerfile.
 - [x] **Phase 2 — CI/CD Pipeline Skeleton**: Multi-stage automated pipeline runner.
 - [x] **Phase 3 — SAST Integration with Semgrep**: Pipeline gate failing on high-severity vulnerabilities.
-- [ ] **Phase 4 — Code Quality Gate with SonarQube**: Complementary quality & security hotspot checks.
+- [x] **Phase 4 — Code Quality Gate with SonarQube**: Complementary quality & security hotspot checks.
 - [ ] **Phase 5 — Containerized Build and Kubernetes Deployment**: Automated image build and Kubernetes deployment.
 - [ ] **Phase 6 — Wazuh Runtime Monitoring**: Wazuh agent/manager deployment, FIM, and brute-force detection.
 - [ ] **Phase 7 — Elastic Stack Integration**: Log centralization, indexing, and SOC Kibana dashboards.
@@ -156,3 +158,22 @@ powershell -ExecutionPolicy Bypass -File ci/verify-sast-gates.ps1
 > ================================================================================
 > [SUCCESS] Phase 3 SAST integration and Shift-Left gating successfully verified!
 > ```
+
+## 9. Phase 4 Validation Checkpoint
+Start local SonarQube Community Edition, bootstrap the `SecOps-Strict` Quality Gate, and run the Before / After harness:
+```powershell
+docker compose -f security/sonar/docker-compose.yml up -d
+powershell -ExecutionPolicy Bypass -File security/sonar/setup-sonarqube.ps1
+powershell -ExecutionPolicy Bypass -File ci/verify-quality-gates.ps1
+```
+> **Expected Output:**
+> ```text
+> ================================================================================
+> PHASE 4 QUALITY GATE VERIFICATION SUMMARY
+> ================================================================================
+> Scenario 1 (Vulnerable Code) : Exit Code 1 -> QUALITY GATE BLOCKED [PASS]
+> Scenario 2 (Remediated Code) : Exit Code 0 -> PIPELINE PASSED (GREEN) [PASS]
+> ================================================================================
+> [SUCCESS] Phase 4 SonarQube Quality Gate before/after verified!
+> ```
+> Local dashboard: `http://127.0.0.1:9000` (credentials stored locally in gitignored `sonar-admin.env`, token in `sonar-project.token`).

@@ -8,8 +8,8 @@ In alignment with **Phase 2 (Step 4)** of the Detailed Implementation Plan and s
 
 | Secret Name | Purpose | Associated Stage | Production Source |
 |---|---|---|---|
-| `SONAR_TOKEN` | Authentication token for SonarQube Scanner CLI | `quality-gate` (Phase 4) | SonarQube Server (`Administration > Security > Users > Tokens`) |
-| `SONAR_HOST_URL` | Base URL of the SonarQube server | `quality-gate` (Phase 4) | e.g. `http://sonarqube.internal:9000` or Cloud URL |
+| `SONAR_TOKEN` | Authentication token for SonarQube Scanner CLI (`-Dsonar.token`) | `quality-gate` (Phase 4) | SonarQube Server (`Administration > Security > Users > Tokens`) or local `sonar-project.token` (gitignored) |
+| `SONAR_HOST_URL` | Base URL of the SonarQube server | `quality-gate` (Phase 4) | Local lab: `http://sonarqube:9000` (Docker network) / `http://127.0.0.1:9000` (host); CI: SonarCloud or reachable host |
 | `DOCKER_REGISTRY_USER` | Username for container registry authentication | `build` (Phase 5) | Docker Hub / Private Harbor / GitHub Container Registry |
 | `DOCKER_REGISTRY_PASSWORD`| Token/Password for container registry authentication | `build` (Phase 5) | Personal Access Token (PAT) with write access |
 | `KUBECONFIG` | Base64-encoded kubeconfig file for Kubernetes cluster access | `deploy` (Phase 5) | Generated via `kubectl config view --raw \| base64` |

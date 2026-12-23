@@ -41,6 +41,7 @@ yarn-error.log*
 *.crt
 kubeconfig
 sonar-project.token
+sonar-admin.env
 
 # IDE and OS
 .idea/
@@ -59,5 +60,7 @@ docker-compose.override.yml
 *.log
 semgrep.json
 semgrep.sarif
+reports/*.json
+reports/*.sarif
 .scannerwork/
 target/

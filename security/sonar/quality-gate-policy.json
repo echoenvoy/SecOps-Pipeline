@@ -1,0 +1,42 @@
+{
+  "name": "SecOps-Strict",
+  "description": "Strict DevSecOps Quality Gate enforcing zero vulnerabilities, 100% reviewed security hotspots, and A ratings on overall code.",
+  "conditions": [
+    {
+      "metric": "vulnerabilities",
+      "op": "GT",
+      "error": "0",
+      "rationale": "Zero known vulnerabilities allowed before Docker build"
+    },
+    {
+      "metric": "bugs",
+      "op": "GT",
+      "error": "0",
+      "rationale": "Zero bugs allowed on overall code"
+    },
+    {
+      "metric": "security_hotspots_reviewed",
+      "op": "LT",
+      "error": "100",
+      "rationale": "100% of security hotspots (e.g., weak MD5 hash, hardcoded secrets) must be reviewed"
+    },
+    {
+      "metric": "sqale_rating",
+      "op": "GT",
+      "error": "1",
+      "rationale": "Maintainability Rating must be A (1)"
+    },
+    {
+      "metric": "reliability_rating",
+      "op": "GT",
+      "error": "1",
+      "rationale": "Reliability Rating must be A (1)"
+    },
+    {
+      "metric": "security_rating",
+      "op": "GT",
+      "error": "1",
+      "rationale": "Security Rating must be A (1)"
+    }
+  ]
+}

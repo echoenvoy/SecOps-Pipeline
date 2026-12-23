@@ -5,7 +5,7 @@
 **Auteur** : Amhidi Hamza  
 **Projet** : Plateforme DevSecOps de Sécurité CI/CD, Orchestration et Supervision SOC (SAST, K8s, Wazuh, ELK, TheHive)  
 **Dépôt GitHub** : [echoenvoy/SecOps-Pipeline](https://github.com/echoenvoy/SecOps-Pipeline)  
-**Dernière mise à jour** : 19 Novembre 2026  
+**Dernière mise à jour** : 23 Décembre 2026  
 
 ---
 
@@ -17,7 +17,7 @@
 | **Phase 1** | **Application cible vulnérable et conteneurisation Docker** | **TERMINÉ** | 07/10/2026 |
 | **Phase 2** | **Squelette du pipeline CI/CD** | **TERMINÉ** | 04/11/2026 |
 | **Phase 3** | **Intégration SAST avec Semgrep** | **TERMINÉ** | 19/11/2026 |
-| **Phase 4** | Gate de qualité et sécurité avec SonarQube | À venir | — |
+| **Phase 4** | **Gate de qualité et sécurité avec SonarQube** | **TERMINÉ** | 23/12/2026 |
 | **Phase 5** | Build conteneurisé et déploiement Kubernetes | À venir | — |
 | **Phase 6** | Surveillance Runtime et HIDS avec Wazuh | À venir | — |
 | **Phase 7** | Centralisation des logs et tableaux de bord ELK | À venir | — |
@@ -336,3 +336,69 @@ Pour compléter les règles de registre public (`p/owasp-top-ten`), rédaction d
 
 #### 4. Prochaine Étape
 - **Phase 4 — Quality Gate et Sécurité avec SonarQube** : Déploiement local de SonarQube Community Edition via Docker Compose, configuration de `sonar-project.properties`, définition des conditions de Quality Gate (couverture, dette technique, hotspots de sécurité) et intégration au Stage 2 du pipeline.
+
+
+---
+
+### Phase 4 — Gate de Qualité et Sécurité avec SonarQube (23/12/2026)
+
+#### 1. Objectif de la Phase
+Déployer **SonarQube Community Build** localement sur le réseau sécurisé `devsecops-net`, définir une **Quality Gate** stricte (`SecOps-Strict`), configurer `sonar-project.properties`, remplacer le placeholder de l'Étape 2 (`quality-gate`) du pipeline CI/CD par le scanner réel (`sonarsource/sonar-scanner-cli`) avec `-Dsonar.qualitygate.wait=true`, et démontrer le blocage du code vulnérable (`app/`) suivi du passage du code remédié (`app_remediated/`).
+
+---
+
+#### 2. Actions Réalisées en Détail
+
+##### A. Création de la Branche Git
+- Création et basculement vers la branche dédiée liée à l'Issue GitHub **#8** :
+  ```bash
+  git checkout -b feat/phase-4-sonarqube-quality-gate
+  ```
+
+##### B. Déploiement de SonarQube Community Build (`security/sonar/docker-compose.yml`)
+- Déploiement via Docker Compose connecté au réseau externe `devsecops-net` (port exposé uniquement sur `127.0.0.1:9000` pour l'isolation du lab).
+- Activation de `SONAR_ES_BOOTSTRAP_CHECKS_DISABLE=true` et réglage JVM adapté au lab local.
+- Volumes persistants (`sonarqube_data`, `sonarqube_extensions`, `sonarqube_logs`) et sonde de santé (`/api/system/status`).
+- Version opérationnelle : **SonarQube Community Build `26.12.0.136340`** (conteneur `healthy`).
+
+##### C. Configuration du Projet & Politique Quality Gate
+- **`sonar-project.properties`** à la racine du dépôt (`sonar.projectKey=target-app`, `sonar.sources=app`, `sonar.python.version=3.12`, exclusions propres).
+- **`security/sonar/quality-gate-policy.json`** définissant la Quality Gate **`SecOps-Strict`** (sur le code global) :
+  - `vulnerabilities > 0` -> Échec
+  - `bugs > 0` -> Échec
+  - `security_hotspots_reviewed < 100` -> Échec
+  - `sqale_rating > A`, `reliability_rating > A`, `security_rating > A` -> Échec
+- **`security/sonar/setup-sonarqube.ps1`** (bootstrap idempotent via API REST) :
+  - Rotation du mot de passe `admin` par défaut (enregistré localement dans `sonar-admin.env`, ignoré par Git).
+  - Création et liaison de la Quality Gate `SecOps-Strict` aux projets `target-app` et `target-app-remediated`.
+  - Génération d'un token `GLOBAL_ANALYSIS_TOKEN` (`secops-pipeline-token`) stocké dans `sonar-project.token` (ignoré par Git).
+
+##### D. Intégration au Pipeline CI/CD & Scripts Locaux
+1. **`ci/run-quality-gate.ps1`** : Exécute `sonarsource/sonar-scanner-cli:latest` (CLI `8.5.0.16571`) sur `devsecops-net` avec `-Dsonar.qualitygate.wait=true`, interroge l'API REST pour afficher la synthèse (métriques, conditions, issues, hotspots), exporte `reports/sonarqube-<projectKey>.json` (ignoré par Git), et retourne exit code `1` en cas d'échec.
+2. **`.github/workflows/devsecops-pipeline.yml`** : Remplacement du placeholder Stage 2 par l'exécution réelle du scanner Docker avec les secrets `SONAR_TOKEN` et `SONAR_HOST_URL`.
+3. **`ci/pipeline-skeleton.yml`** : Mise à jour de l'étape `quality-gate` avec `sonarsource/sonar-scanner-cli:latest` et `-Dsonar.token=$SONAR_TOKEN`.
+4. **`ci/simulate-pipeline.ps1`** : Ajout du flag `-RealQualityGate`.
+5. **`ci/verify-quality-gates.ps1`** : Harnais automatisé Avant / Après pour la Phase 4.
+6. **`.gitignore`** : Ajout de `sonar-admin.env`, `reports/*.json` et `reports/*.sarif`.
+
+##### E. Complémentarité Semgrep / SonarQube (Découverte Réelle)
+- Sur la version initiale de `app_remediated/`, **SonarQube a détecté une vulnérabilité critique supplémentaire non signalée par Semgrep** : `python:S4502` (*protection CSRF absente sur l'application Flask*).
+- Correction appliquée dans `app_remediated/app.py` et `app_remediated/config.py` via `CSRFProtect(app)` (`WTF_CSRF_ENABLED = True`), permettant de valider la Quality Gate avec **0 vulnérabilité, 0 bug, 0 code smell et notes A**.
+
+---
+
+#### 3. Résultats de Validation Technique (Checkpoints)
+
+| Scénario / Critère | Cible / Commande | Résultat Obtenu | Statut |
+| :--- | :--- | :--- | :---: |
+| **Serveur SonarQube** | `docker ps --filter name=sonarqube` | `Up (healthy)` — v`26.12.0.136340` sur `127.0.0.1:9000` | **VALIDÉ** |
+| **Durcissement admin** | `/api/authentication/validate` (`admin:admin`) | `valid: false` (mot de passe par défaut remplacé) | **VALIDÉ** |
+| **Scénario 1 (Avant / Vulnérable)** | `target-app` (`app/`) | **ERROR** — 2 vulnérabilités (`python:S4790` MD5, `python:S4502` CSRF), 5 bugs, 4 code smells -> Exit code `1` (bloqué Stage 2) | **VALIDÉ** |
+| **Scénario 2 (Après / Remédié)** | `target-app-remediated` (`app_remediated/`) | **OK** — 0 vulnérabilité, 0 bug, 0 code smell, notes A/A/A -> Exit code `0` (GREEN) | **VALIDÉ** |
+| **Harnais Avant / Après Phase 4** | `powershell ci/verify-quality-gates.ps1` | Scénario 1 bloqué (`[PASS]`), Scénario 2 GREEN (`[PASS]`) | **VALIDÉ** |
+| **Isolation des secrets** | `git status` | `sonar-project.token`, `sonar-admin.env` et `reports/*.json` ignorés par Git | **VALIDÉ** |
+
+---
+
+#### 4. Prochaine Étape
+- **Phase 5 — Build Conteneurisé et Déploiement Kubernetes** (Issue **#9**) : Déploiement du registre local (`localhost:5000`), implémentation des Stages 3 (`build`) et 4 (`deploy`), manifestes Kubernetes (`k8s/`), et déploiement automatisé sur `kind-devsecops-lab`.
