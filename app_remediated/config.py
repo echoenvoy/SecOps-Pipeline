@@ -9,6 +9,7 @@ class Config:
     HOST = os.environ.get("APP_HOST", "0.0.0.0")
     PORT = int(os.environ.get("APP_PORT", 8080))
     DEBUG = False
+    WTF_CSRF_ENABLED = True
     
     # Securely loaded from environment / Kubernetes Secrets
     SECRET_KEY = os.environ.get("APP_SECRET_KEY", "dynamic-vault-secret-env-var")

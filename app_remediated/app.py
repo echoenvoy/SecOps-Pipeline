@@ -4,11 +4,14 @@ Domain: DevSecOps CI/CD Security & Monitoring Platform
 Ref: Specification Document Section 5.2 (Demonstrating pipeline pass after remediation)
 """
 from flask import Flask, request, jsonify, render_template, session
+from flask_wtf.csrf import CSRFProtect
 from config import Config
 from database import get_db_connection, hash_password_secure, init_db
 
 app = Flask(__name__)
 app.config.from_object(Config)
+# REMEDIATED: Enable CSRF protection (resolves SonarQube python:S4502)
+csrf = CSRFProtect(app)
 
 @app.route("/health", methods=["GET"])
 def healthcheck():

@@ -65,16 +65,28 @@ jobs:
       - name: Checkout repository source code
         uses: actions/checkout@v4
 
-      - name: Execute SonarQube Quality Gate (Placeholder for Phase 4)
+      - name: Execute SonarQube Quality Gate
+        env:
+          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+          SONAR_HOST_URL: ${{ secrets.SONAR_HOST_URL }}
         run: |
           echo "========================================================"
           echo ">>> [STAGE 2] Code Quality & Security Gate"
-          echo ">>> Tool Target: SonarQube Scanner CLI"
+          echo ">>> Tool: SonarQube Scanner CLI"
           echo "========================================================"
-          echo "Executing: sonarqube placeholder"
-          # In Phase 4, replaced by:
-          # sonar-scanner -Dsonar.login=$SONAR_TOKEN -Dsonar.qualitygate.wait=true
-          echo "[INFO] Quality gate placeholder passed."
+          if [ -z "$SONAR_TOKEN" ] || [ -z "$SONAR_HOST_URL" ]; then
+            echo "[ERROR] SONAR_TOKEN and SONAR_HOST_URL repository secrets must be configured."
+            echo "See docs/ci-secrets-setup.md for setup instructions."
+            exit 1
+          fi
+          docker run --rm \
+            -e SONAR_TOKEN \
+            -e SONAR_HOST_URL \
+            -v "${{ github.workspace }}:/usr/src" \
+            -w /usr/src \
+            sonarsource/sonar-scanner-cli:latest \
+            -Dsonar.qualitygate.wait=true \
+            -Dsonar.qualitygate.timeout=120
 
   # -------------------------------------------------------------
   # Stage 3: Container Build

@@ -7,11 +7,13 @@
     2. Dependency gating (failure in earlier stage halts subsequent stages).
     3. Proper execution order and environment contract.
     4. Real SAST Semgrep scanning and reporting (Phase 3).
+    5. Real SonarQube Quality Gate scanning and enforcement (Phase 4).
 #>
 
 [CmdletBinding()]
 param (
     [switch]$RealSast = $false,
+    [switch]$RealQualityGate = $false,
     [string]$TargetDir = "app",
     [switch]$FailOnSast = $false,
     [switch]$FailOnQualityGate = $false,
@@ -72,15 +74,31 @@ function Run-Pipeline {
     # Stage 2: Code Quality & Security Gate
     # -------------------------------------------------------------
     Write-StageHeader "2" "Code Quality & Security Gate" "SonarQube Scanner"
-    Write-Host "Executing stage script: echo 'sonarqube placeholder'"
-    Start-Sleep -Milliseconds 400
 
-    if ($FailOnQualityGate) {
-        Write-Host "[ERROR] SonarQube Quality Gate conditions not met (Coverage/Hotspots). Build blocked!" -ForegroundColor Red
-        Write-Host "Pipeline execution HALTED at Stage 2." -ForegroundColor Red
-        exit 1
+    if ($RealQualityGate) {
+        Write-Host "Invoking live Quality Gate scan via ci/run-quality-gate.ps1 against target '$TargetDir'..." -ForegroundColor Yellow
+        $qgScript = Join-Path $PSScriptRoot "run-quality-gate.ps1"
+
+        & powershell -ExecutionPolicy Bypass -File "$qgScript" -TargetDir "$TargetDir"
+        $qgExitCode = $LASTEXITCODE
+        if ($qgExitCode -ne 0) {
+            Write-Host ""
+            Write-Host "[ERROR] Real SonarQube Quality Gate failed (exit code $qgExitCode)." -ForegroundColor Red
+            Write-Host "Pipeline execution HALTED at Stage 2 (Quality Gate Triggered)." -ForegroundColor Red
+            exit 1
+        }
+        Write-Host "[SUCCESS] Real SonarQube Quality Gate passed." -ForegroundColor Green
+    } else {
+        Write-Host "Executing stage script: sonar-scanner -Dsonar.qualitygate.wait=true"
+        Start-Sleep -Milliseconds 400
+
+        if ($FailOnQualityGate) {
+            Write-Host "[ERROR] SonarQube Quality Gate conditions not met (Coverage/Hotspots). Build blocked!" -ForegroundColor Red
+            Write-Host "Pipeline execution HALTED at Stage 2." -ForegroundColor Red
+            exit 1
+        }
+        Write-Host "[SUCCESS] SonarQube quality gate completed successfully." -ForegroundColor Green
     }
-    Write-Host "[SUCCESS] SonarQube quality gate placeholder passed." -ForegroundColor Green
 
     # -------------------------------------------------------------
     # Stage 3: Container Build

@@ -1,6 +1,6 @@
 # ==============================================================================
 # Indicative CI/CD Pipeline Skeleton
-# Ref: Specification Document (Appendix A) & Implementation Plan (Phase 3)
+# Ref: Specification Document (Appendix A) & Implementation Plan (Phase 4)
 # ==============================================================================
 
 stages:
@@ -34,11 +34,12 @@ sast:
 # -------------------------------------------------------------
 quality-gate:
   stage: quality-gate
+  image: sonarsource/sonar-scanner-cli:latest
   script:
-    - echo "=== [STAGE 2] Quality Gate Placeholder ==="
-    - echo "sonarqube placeholder"
-    # Phase 4 integration:
-    # sonar-scanner -Dsonar.login=$SONAR_TOKEN -Dsonar.qualitygate.wait=true
+    - echo "=== [STAGE 2] Quality Gate - SonarQube Scanner ==="
+    - sonar-scanner -Dsonar.host.url=$SONAR_HOST_URL -Dsonar.token=$SONAR_TOKEN -Dsonar.qualitygate.wait=true
+  needs:
+    - sast
 
 # -------------------------------------------------------------
 # Stage 3: Docker Build
