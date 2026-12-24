@@ -61,10 +61,18 @@ devsecops-platform/
 ├── app/                  # Target application source code (vulnerable baseline)
 ├── app_remediated/       # Remediated application source code (SAST clean reference)
 ├── docker/               # Dockerfiles and container configurations
-├── k8s/                  # Kubernetes manifests (Deployment, Service, ConfigMap/Secret)
+├── k8s/                  # Kubernetes manifests & local registry bootstrap
+│   ├── namespace.yaml    # Dedicated devsecops-app namespace
+│   ├── configmap.yaml    # Non-sensitive runtime configuration
+│   ├── secret.yaml.example # Secret template (real Secret generated at deploy)
+│   ├── deployment.yaml   # Hardened 2-replica Deployment (UID 1000, probes)
+│   ├── service.yaml      # Internal ClusterIP Service (port 80 -> 8080)
+│   └── setup-local-registry.ps1 # Local registry:2 + kind containerd mirror
 ├── ci/                   # CI/CD pipeline definition files and runners
 │   ├── run-sast.ps1      # Semgrep SAST execution & reporting runner
 │   ├── run-quality-gate.ps1 # SonarQube Quality Gate scanner & reporting runner
+│   ├── build-image.ps1   # Docker build, non-root check, SHA tag & push
+│   ├── deploy-k8s.ps1    # Kubernetes rollout, Secret setup & /health probe
 │   ├── simulate-pipeline.ps1 # Multi-stage pipeline execution simulator
 │   ├── verify-sast-gates.ps1 # Phase 3 Before / After verification harness
 │   └── verify-quality-gates.ps1 # Phase 4 Before / After verification harness
@@ -90,7 +98,7 @@ devsecops-platform/
 - [x] **Phase 2 — CI/CD Pipeline Skeleton**: Multi-stage automated pipeline runner.
 - [x] **Phase 3 — SAST Integration with Semgrep**: Pipeline gate failing on high-severity vulnerabilities.
 - [x] **Phase 4 — Code Quality Gate with SonarQube**: Complementary quality & security hotspot checks.
-- [ ] **Phase 5 — Containerized Build and Kubernetes Deployment**: Automated image build and Kubernetes deployment.
+- [x] **Phase 5 — Containerized Build and Kubernetes Deployment**: Automated image build and Kubernetes deployment.
 - [ ] **Phase 6 — Wazuh Runtime Monitoring**: Wazuh agent/manager deployment, FIM, and brute-force detection.
 - [ ] **Phase 7 — Elastic Stack Integration**: Log centralization, indexing, and SOC Kibana dashboards.
 - [ ] **Phase 8 — Incident Response with TheHive**: Case management workflow from qualified alerts.
@@ -177,3 +185,15 @@ powershell -ExecutionPolicy Bypass -File ci/verify-quality-gates.ps1
 > [SUCCESS] Phase 4 SonarQube Quality Gate before/after verified!
 > ```
 > Local dashboard: `http://127.0.0.1:9000` (credentials stored locally in gitignored `sonar-admin.env`, token in `sonar-project.token`).
+
+## 10. Phase 5 Validation Checkpoint
+Start the local registry (`localhost:5000`), build & push the non-root image, and deploy to `kind-devsecops-lab` (`devsecops-app` namespace):
+```powershell
+powershell -ExecutionPolicy Bypass -File k8s/setup-local-registry.ps1
+powershell -ExecutionPolicy Bypass -File ci/simulate-pipeline.ps1 -RealBuild -RealDeploy
+kubectl -n devsecops-app get deploy,svc,pods -o wide
+```
+> **Expected Output:**
+> - `registry` running on `127.0.0.1:5000` connected to `devsecops-net` (`target-app` tagged with commit SHA and `latest`).
+> - `deployment.apps/target-app` reports `2/2` ready pods running as `uid=1000(appuser)`.
+> - `service/target-app` (`ClusterIP`, `80 -> 8080`) returns `{"status": "UP"}` on `/health` from inside the cluster.

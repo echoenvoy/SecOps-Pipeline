@@ -100,18 +100,29 @@ jobs:
       - name: Checkout repository source code
         uses: actions/checkout@v4
 
-      - name: Build Docker Container (Placeholder for Phase 5)
+      - name: Build and Tag Hardened Docker Image
         run: |
           echo "========================================================"
           echo ">>> [STAGE 3] Containerization & Packaging"
-          echo ">>> Tool Target: Docker Build & Push"
+          echo ">>> Tool: Docker Build & Push"
           echo "========================================================"
-          echo "Executing: docker build placeholder"
-          echo "Target image: ${{ env.IMAGE_NAME }}:${{ github.sha }}"
-          # In Phase 5, replaced by:
-          # docker build -t localhost:5000/target-app:${{ github.sha }} -f docker/Dockerfile .
-          # docker push localhost:5000/target-app:${{ github.sha }}
-          echo "[INFO] Container build placeholder completed."
+          SHORT_SHA="${GITHUB_SHA::7}"
+          REGISTRY="${DOCKER_REGISTRY:-localhost:5000}"
+          IMAGE_TAG="${REGISTRY}/${IMAGE_NAME}:${SHORT_SHA}"
+          docker build -t "${IMAGE_TAG}" -t "${REGISTRY}/${IMAGE_NAME}:latest" -f "${DOCKERFILE_PATH}" .
+          CONFIGURED_USER=$(docker inspect --format '{{.Config.User}}' "${IMAGE_TAG}")
+          echo "[CHECK] Image configured USER: ${CONFIGURED_USER}"
+          if [ -z "${CONFIGURED_USER}" ] || [ "${CONFIGURED_USER}" = "root" ] || [ "${CONFIGURED_USER}" = "0" ]; then
+            echo "[ERROR] Security violation: image runs as root."
+            exit 1
+          fi
+          if [ -n "${{ secrets.DOCKER_REGISTRY_USER }}" ] && [ -n "${{ secrets.DOCKER_REGISTRY_PASSWORD }}" ]; then
+            echo "${{ secrets.DOCKER_REGISTRY_PASSWORD }}" | docker login "${REGISTRY}" -u "${{ secrets.DOCKER_REGISTRY_USER }}" --password-stdin
+            docker push "${IMAGE_TAG}"
+            docker push "${REGISTRY}/${IMAGE_NAME}:latest"
+          else
+            echo "[INFO] Registry credentials not set; verified local build for ${IMAGE_TAG}."
+          fi
 
   # -------------------------------------------------------------
   # Stage 4: Orchestration & Deployment
@@ -125,14 +136,26 @@ jobs:
       - name: Checkout repository source code
         uses: actions/checkout@v4
 
-      - name: Deploy to Kubernetes Cluster (Placeholder for Phase 5)
+      - name: Deploy to Kubernetes Cluster
+        env:
+          KUBECONFIG_B64: ${{ secrets.KUBECONFIG }}
         run: |
           echo "========================================================"
           echo ">>> [STAGE 4] Deployment & Orchestration"
-          echo ">>> Tool Target: Kubernetes (kind / minikube)"
+          echo ">>> Tool: Kubernetes (kind / minikube)"
           echo "========================================================"
-          echo "Executing: kubectl apply placeholder"
-          # In Phase 5, replaced by:
-          # kubectl apply -f k8s/
-          # kubectl rollout status deployment/target-app
-          echo "[INFO] Deployment placeholder executed successfully."
+          if [ -z "${KUBECONFIG_B64}" ]; then
+            echo "[ERROR] KUBECONFIG repository secret must be configured."
+            echo "See docs/ci-secrets-setup.md for setup instructions."
+            exit 1
+          fi
+          echo "${KUBECONFIG_B64}" | base64 -d > /tmp/kubeconfig
+          export KUBECONFIG=/tmp/kubeconfig
+          SHORT_SHA="${GITHUB_SHA::7}"
+          REGISTRY="${DOCKER_REGISTRY:-localhost:5000}"
+          IMAGE_TAG="${REGISTRY}/${IMAGE_NAME}:${SHORT_SHA}"
+          kubectl apply -f "${K8S_DIR}/namespace.yaml"
+          kubectl apply -f "${K8S_DIR}/configmap.yaml" -f "${K8S_DIR}/deployment.yaml" -f "${K8S_DIR}/service.yaml"
+          kubectl -n devsecops-app set image deployment/target-app "target-app=${IMAGE_TAG}"
+          kubectl -n devsecops-app rollout status deployment/target-app --timeout=120s
+          rm -f /tmp/kubeconfig

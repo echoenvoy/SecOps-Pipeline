@@ -8,12 +8,15 @@
     3. Proper execution order and environment contract.
     4. Real SAST Semgrep scanning and reporting (Phase 3).
     5. Real SonarQube Quality Gate scanning and enforcement (Phase 4).
+    6. Real Docker build/push and Kubernetes deployment rollout (Phase 5).
 #>
 
 [CmdletBinding()]
 param (
     [switch]$RealSast = $false,
     [switch]$RealQualityGate = $false,
+    [switch]$RealBuild = $false,
+    [switch]$RealDeploy = $false,
     [string]$TargetDir = "app",
     [switch]$FailOnSast = $false,
     [switch]$FailOnQualityGate = $false,
@@ -104,26 +107,53 @@ function Run-Pipeline {
     # Stage 3: Container Build
     # -------------------------------------------------------------
     Write-StageHeader "3" "Container Build & Packaging" "Docker Engine"
-    Write-Host "Executing stage script: echo 'docker build placeholder'"
-    Write-Host "Target Image: target-app:$commitSha"
-    Start-Sleep -Milliseconds 400
 
-    if ($FailOnBuild) {
-        Write-Host "[ERROR] Docker build failed. Packaging aborted!" -ForegroundColor Red
-        Write-Host "Pipeline execution HALTED at Stage 3." -ForegroundColor Red
-        exit 1
+    if ($RealBuild) {
+        Write-Host "Invoking live Docker build & push via ci/build-image.ps1..." -ForegroundColor Yellow
+        $buildScript = Join-Path $PSScriptRoot "build-image.ps1"
+        & powershell -ExecutionPolicy Bypass -File "$buildScript" -Tag "$commitSha"
+        $buildExitCode = $LASTEXITCODE
+        if ($buildExitCode -ne 0) {
+            Write-Host "[ERROR] Real Docker build/push failed (exit code $buildExitCode)." -ForegroundColor Red
+            Write-Host "Pipeline execution HALTED at Stage 3." -ForegroundColor Red
+            exit 1
+        }
+        Write-Host "[SUCCESS] Real Docker build & push passed." -ForegroundColor Green
+    } else {
+        Write-Host "Executing stage script: docker build -t localhost:5000/target-app:$commitSha -f docker/Dockerfile ."
+        Write-Host "Target Image: localhost:5000/target-app:$commitSha"
+        Start-Sleep -Milliseconds 400
+
+        if ($FailOnBuild) {
+            Write-Host "[ERROR] Docker build failed. Packaging aborted!" -ForegroundColor Red
+            Write-Host "Pipeline execution HALTED at Stage 3." -ForegroundColor Red
+            exit 1
+        }
+        Write-Host "[SUCCESS] Docker build completed successfully." -ForegroundColor Green
     }
-    Write-Host "[SUCCESS] Docker build placeholder completed successfully." -ForegroundColor Green
 
     # -------------------------------------------------------------
     # Stage 4: Orchestration & Deployment
     # -------------------------------------------------------------
     Write-StageHeader "4" "Orchestration & Staging Deployment" "Kubernetes (kubectl)"
-    Write-Host "Executing stage script: echo 'kubectl apply placeholder'"
-    Write-Host "Target Cluster: kind-devsecops-lab"
-    Start-Sleep -Milliseconds 400
 
-    Write-Host "[SUCCESS] Kubernetes deployment placeholder applied successfully." -ForegroundColor Green
+    if ($RealDeploy) {
+        Write-Host "Invoking live Kubernetes rollout via ci/deploy-k8s.ps1..." -ForegroundColor Yellow
+        $deployScript = Join-Path $PSScriptRoot "deploy-k8s.ps1"
+        & powershell -ExecutionPolicy Bypass -File "$deployScript" -Tag "$commitSha"
+        $deployExitCode = $LASTEXITCODE
+        if ($deployExitCode -ne 0) {
+            Write-Host "[ERROR] Real Kubernetes deployment failed (exit code $deployExitCode)." -ForegroundColor Red
+            Write-Host "Pipeline execution HALTED at Stage 4." -ForegroundColor Red
+            exit 1
+        }
+        Write-Host "[SUCCESS] Real Kubernetes deployment verified." -ForegroundColor Green
+    } else {
+        Write-Host "Executing stage script: kubectl apply -f k8s/"
+        Write-Host "Target Cluster: kind-devsecops-lab (namespace: devsecops-app)"
+        Start-Sleep -Milliseconds 400
+        Write-Host "[SUCCESS] Kubernetes deployment applied successfully." -ForegroundColor Green
+    }
 
     Write-Host ""
     Write-Host "================================================================================" -ForegroundColor Green

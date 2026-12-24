@@ -1,0 +1,31 @@
+# ==============================================================================
+# Local Container Registry (registry:2) — DevSecOps Lab
+# Ref: Implementation Plan (Phase 5, Step 1) & Issue #9
+# Network: devsecops-net (external, created in Phase 0)
+# Usage:   docker compose -f docker/docker-compose.registry.yml up -d
+# ==============================================================================
+
+services:
+  registry:
+    image: registry:2
+    container_name: registry
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:5000:5000"
+    volumes:
+      - registry_data:/var/lib/registry
+    networks:
+      - devsecops-net
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:5000/v2/ > /dev/null 2>&1 || exit 1"]
+      interval: 10s
+      timeout: 3s
+      retries: 10
+      start_period: 5s
+
+volumes:
+  registry_data:
+
+networks:
+  devsecops-net:
+    external: true

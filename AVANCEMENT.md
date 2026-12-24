@@ -18,7 +18,7 @@
 | **Phase 2** | **Squelette du pipeline CI/CD** | **TERMINÉ** | 04/11/2026 |
 | **Phase 3** | **Intégration SAST avec Semgrep** | **TERMINÉ** | 19/11/2026 |
 | **Phase 4** | **Gate de qualité et sécurité avec SonarQube** | **TERMINÉ** | 23/12/2026 |
-| **Phase 5** | Build conteneurisé et déploiement Kubernetes | À venir | — |
+| **Phase 5** | **Build conteneurisé et déploiement Kubernetes** | **TERMINÉ** | 23/12/2026 |
 | **Phase 6** | Surveillance Runtime et HIDS avec Wazuh | À venir | — |
 | **Phase 7** | Centralisation des logs et tableaux de bord ELK | À venir | — |
 | **Phase 8** | Gestion d'incidents avec TheHive | À venir | — |
@@ -402,3 +402,51 @@ Déployer **SonarQube Community Build** localement sur le réseau sécurisé `de
 
 #### 4. Prochaine Étape
 - **Phase 5 — Build Conteneurisé et Déploiement Kubernetes** (Issue **#9**) : Déploiement du registre local (`localhost:5000`), implémentation des Stages 3 (`build`) et 4 (`deploy`), manifestes Kubernetes (`k8s/`), et déploiement automatisé sur `kind-devsecops-lab`.
+
+
+---
+
+### Phase 5 — Build Conteneurisé et Déploiement Kubernetes (23/12/2026)
+
+#### 1. Objectif de la Phase
+Mettre en place un registre de conteneurs local (`localhost:5000`), configurer le cluster `kind-devsecops-lab` pour y récupérer les images, rédiger les manifestes Kubernetes durcis sous `k8s/`, et remplacer les placeholders des **Stages 3 (`build`) et 4 (`deploy`)** du pipeline CI/CD par le build/tag/push réel et le déploiement automatisé.
+
+---
+
+#### 2. Actions Réalisées en Détail
+
+##### A. Branche Git & Registre Local (`docker/docker-compose.registry.yml`, `k8s/setup-local-registry.ps1`)
+- Création de la branche `feat/phase-5-k8s-deployment` liée à l'Issue GitHub **#9**.
+- Déploiement de `registry:2` (conteneur `registry`) raccordé au réseau isolé `devsecops-net` et exposé localement sur `127.0.0.1:5000` avec volume persistant `registry_data`.
+- Configuration de `containerd` sur le nœud `devsecops-lab-control-plane` (`/etc/containerd/certs.d/localhost:5000/hosts.toml` -> `http://registry:5000`) et publication du ConfigMap standard `kube-public/local-registry-hosting`.
+
+##### B. Manifestes Kubernetes Déclaratifs (`k8s/`)
+- **`k8s/namespace.yaml`** : Namespace dédié `devsecops-app` isolant l'application cible des futurs namespaces SOC.
+- **`k8s/configmap.yaml`** : Configuration non sensible (`HOST`, `PORT`, `DATABASE_PATH=/app/data/devsecops.db`, `PYTHONUNBUFFERED`).
+- **`k8s/secret.yaml.example`** : Modèle documentaire uniquement (aucun secret commis ; `k8s/secret.yaml` ajouté au `.gitignore`). Le Secret `target-app-secret` est généré dynamiquement à l'exécution par `ci/deploy-k8s.ps1`.
+- **`k8s/deployment.yaml`** : 2 réplicas, `securityContext` durci (`runAsNonRoot: true`, `runAsUser: 1000`, `allowPrivilegeEscalation: false`, `capabilities.drop: ["ALL"]`, `seccompProfile: RuntimeDefault`), volume `emptyDir` sur `/app/data`, requêtes/limites CPU/mémoire, et sondes `readinessProbe` / `livenessProbe` sur `GET /health`.
+- **`k8s/service.yaml`** : Service interne `ClusterIP` exposant le port `80` vers `targetPort: 8080`.
+
+##### C. Scripts d'Exécution & Intégration Pipeline CI/CD
+1. **`ci/build-image.ps1`** : Construit `docker/Dockerfile`, tague `localhost:5000/target-app:<short-sha>` et `:latest`, vérifie l'exécution non-root (`appuser` / UID `1000`), pousse vers le registre local et liste les tags publiés.
+2. **`ci/deploy-k8s.ps1`** : Applique `k8s/`, crée le Secret `target-app-secret` avec des valeurs aléatoires si absent, épingle l'image sur `<short-sha>` via `kubectl set image`, attend `kubectl rollout status`, vérifie l'UID du pod et interroge `http://target-app.devsecops-app.svc.cluster.local/health`.
+3. **`.github/workflows/devsecops-pipeline.yml`** : Remplacement des placeholders Stage 3 (`docker build` + contrôle non-root + push conditionnel si les secrets du registre sont définis) et Stage 4 (`kubectl apply`, `set image`, `rollout status` via secret `KUBECONFIG`).
+4. **`ci/pipeline-skeleton.yml`** & **`ci/simulate-pipeline.ps1`** : Mise à jour des étapes 3 & 4 et ajout des flags `-RealBuild` et `-RealDeploy`.
+
+---
+
+#### 3. Résultats de Validation Technique (Checkpoints)
+
+| Critère de validation | Commande / Cible | Résultat Obtenu | Statut |
+| :--- | :--- | :--- | :---: |
+| **Registre local** | `GET http://127.0.0.1:5000/v2/target-app/tags/list` | `tags: ["latest", "dd0366e"]` sur `devsecops-net` | **VALIDÉ** |
+| **Nœud Kubernetes kind** | `kubectl get nodes` | `devsecops-lab-control-plane` (`Ready`, `v1.37.0`) | **VALIDÉ** |
+| **Build non-root** | `docker inspect` & `docker run --entrypoint id` | `USER appuser` (`uid=1000(appuser)`) | **VALIDÉ** |
+| **Rollout Kubernetes** | `kubectl -n devsecops-app rollout status deploy/target-app` | `2/2` réplicas `Running` & `Ready` | **VALIDÉ** |
+| **Sécurité du pod** | `kubectl -n devsecops-app exec <pod> -- id` | `uid=1000(appuser) gid=1000(appuser)` | **VALIDÉ** |
+| **Sonde ClusterIP `/health`** | `http://target-app.devsecops-app.svc.cluster.local/health` | `{"service":"target-app","status":"UP","version":"1.0.0"}` | **VALIDÉ** |
+
+---
+
+#### 4. Prochaine Étape
+- **Phase 6 — Surveillance Runtime et HIDS avec Wazuh** (Issue **#10**) : Déploiement de Wazuh Manager/Indexer/Dashboard sur `devsecops-net`, enregistrement des agents, activation du FIM sur les fichiers sensibles et création de règles personnalisées pour détecter les attaques brute-force (`[AUTH_FAILURE]`) et accès IDOR.
