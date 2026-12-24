@@ -1,6 +1,6 @@
 # ==============================================================================
 # Indicative CI/CD Pipeline Skeleton
-# Ref: Specification Document (Appendix A) & Implementation Plan (Phase 4)
+# Ref: Specification Document (Appendix A) & Implementation Plan (Phase 5)
 # ==============================================================================
 
 stages:
@@ -46,21 +46,24 @@ quality-gate:
 # -------------------------------------------------------------
 build:
   stage: build
+  needs:
+    - quality-gate
   script:
-    - echo "=== [STAGE 3] Docker Build Placeholder ==="
-    - echo "docker build placeholder"
-    # Phase 5 integration:
-    # docker build -t localhost:5000/$IMAGE_NAME:$CI_COMMIT_SHORT_SHA -f $DOCKERFILE .
-    # docker push localhost:5000/$IMAGE_NAME:$CI_COMMIT_SHORT_SHA
+    - echo "=== [STAGE 3] Docker Build & Push ==="
+    - docker build -t localhost:5000/$IMAGE_NAME:$CI_COMMIT_SHORT_SHA -t localhost:5000/$IMAGE_NAME:latest -f $DOCKERFILE .
+    - docker push localhost:5000/$IMAGE_NAME:$CI_COMMIT_SHORT_SHA
+    - docker push localhost:5000/$IMAGE_NAME:latest
 
 # -------------------------------------------------------------
 # Stage 4: Kubernetes Deployment
 # -------------------------------------------------------------
 deploy:
   stage: deploy
+  needs:
+    - build
   script:
-    - echo "=== [STAGE 4] Deploy Placeholder ==="
-    - echo "kubectl apply placeholder"
-    # Phase 5 integration:
-    # sed -i "s#target-app:latest#target-app:$CI_COMMIT_SHORT_SHA#" k8s/deployment.yaml
-    # kubectl apply -f k8s/
+    - echo "=== [STAGE 4] Kubernetes Deployment ==="
+    - kubectl apply -f k8s/namespace.yaml
+    - kubectl apply -f k8s/configmap.yaml -f k8s/deployment.yaml -f k8s/service.yaml
+    - kubectl -n devsecops-app set image deployment/target-app target-app=localhost:5000/$IMAGE_NAME:$CI_COMMIT_SHORT_SHA
+    - kubectl -n devsecops-app rollout status deployment/target-app --timeout=120s

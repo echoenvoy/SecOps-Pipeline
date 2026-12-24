@@ -1,0 +1,12 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: target-app-config
+  namespace: devsecops-app
+  labels:
+    app: target-app
+data:
+  HOST: "0.0.0.0"
+  PORT: "8080"
+  DATABASE_PATH: "/app/data/devsecops.db"
+  PYTHONUNBUFFERED: "1"
