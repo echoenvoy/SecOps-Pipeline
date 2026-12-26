@@ -1,0 +1,83 @@
+<!-- ======================================================================
+     Custom Wazuh Detection Rules for SecOps-Pipeline
+     Ref: Specification Document Section 5.1 (Table 3), Section 5.4 & Issue #10
+     Rule ID Range: 100100 - 100199
+     Severity Mapping (Spec Section 5.4):
+       level >= 12 -> High priority (auto-case candidate in Phase 9 TheHive)
+       level 7-11  -> Surfaced in Kibana for SOC manual review
+       level < 7   -> Logged only
+     ====================================================================== -->
+
+<group name="secops_pipeline,">
+
+  <!-- Authentication Success (Baseline telemetry) -->
+  <rule id="100100" level="3">
+    <decoded_as>secops-app-auth</decoded_as>
+    <field name="event_type">^AUTH_SUCCESS$</field>
+    <description>SecOps Target App: Successful login for user '$(dstuser)' from $(srcip).</description>
+    <group>authentication_success,</group>
+  </rule>
+
+  <!-- Single Authentication Failure -->
+  <rule id="100101" level="5">
+    <decoded_as>secops-app-auth</decoded_as>
+    <field name="event_type">^AUTH_FAILURE$</field>
+    <description>SecOps Target App: Failed login attempt for user '$(dstuser)' from $(srcip).</description>
+    <mitre>
+      <id>T1110</id>
+    </mitre>
+    <group>authentication_failed,secops_auth,</group>
+  </rule>
+
+  <!-- Brute-Force Attack: 5+ AUTH_FAILURE events within 60 seconds (Level 12!) -->
+  <rule id="100102" level="12" frequency="5" timeframe="60">
+    <if_matched_sid>100101</if_matched_sid>
+    <same_srcip />
+    <description>SecOps Target App: Brute-force attack detected (5+ failed logins in 60s) from $(srcip).</description>
+    <mitre>
+      <id>T1110.001</id>
+    </mitre>
+    <group>authentication_failures,brute_force,secops_critical,</group>
+  </rule>
+
+  <!-- SQL Injection Error Telemetry -->
+  <rule id="100103" level="10">
+    <if_sid>100101</if_sid>
+    <match type="pcre2">SQL_ERROR|SQL_EXCEPTION</match>
+    <description>SecOps Target App: Possible SQL Injection attempt detected during login from $(srcip).</description>
+    <mitre>
+      <id>T1190</id>
+    </mitre>
+    <group>attack,sql_injection,secops_web,</group>
+  </rule>
+
+  <!-- Single Note Access (IDOR telemetry) -->
+  <rule id="100110" level="4">
+    <decoded_as>secops-app-note</decoded_as>
+    <description>SecOps Target App: Note ID $(note_id) accessed from $(srcip) (private=$(is_private), owner=$(owner_id)).</description>
+    <group>access_control,secops_idor,</group>
+  </rule>
+
+  <!-- IDOR-like Enumeration: 5+ note accesses within 60s from same source IP -->
+  <rule id="100111" level="10" frequency="5" timeframe="60">
+    <if_matched_sid>100110</if_matched_sid>
+    <same_srcip />
+    <description>SecOps Target App: Suspicious IDOR-like note enumeration (5+ accesses in 60s) from $(srcip).</description>
+    <mitre>
+      <id>T1087</id>
+    </mitre>
+    <group>attack,idor,broken_access_control,secops_web,</group>
+  </rule>
+
+  <!-- Critical FIM Alert: Unauthorized change to target app config.py -->
+  <rule id="100120" level="12">
+    <if_group>syscheck</if_group>
+    <field name="file" type="pcre2">config\.py$</field>
+    <description>SecOps Target App: Critical FIM violation — unauthorized modification of $(file).</description>
+    <mitre>
+      <id>T1565.001</id>
+    </mitre>
+    <group>syscheck,fim,secops_critical,</group>
+  </rule>
+
+</group>
