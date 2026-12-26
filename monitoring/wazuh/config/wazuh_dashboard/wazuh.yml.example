@@ -1,0 +1,8 @@
+# Template only — setup-wazuh.ps1 generates monitoring/wazuh/config/wazuh_dashboard/wazuh.yml (gitignored).
+hosts:
+  - 1513629884013:
+      url: "https://wazuh.manager"
+      port: 55000
+      username: wazuh-wui
+      password: "<generated-in-setup-wazuh>"
+      run_as: false

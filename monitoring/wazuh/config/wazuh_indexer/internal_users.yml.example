@@ -1,0 +1,25 @@
+# Template only — setup-wazuh.ps1 generates monitoring/wazuh/config/wazuh_indexer/internal_users.yml (gitignored).
+---
+_meta:
+  type: "internalusers"
+  config_version: 2
+
+admin:
+  hash: "<bcrypt-hash>"
+  reserved: true
+  backend_roles:
+  - "admin"
+  description: "Wazuh indexer admin user"
+
+kibanaserver:
+  hash: "<bcrypt-hash>"
+  reserved: true
+  description: "Wazuh dashboard kibanaserver user"
+
+kibanaro:
+  hash: "<bcrypt-hash>"
+  reserved: false
+  backend_roles:
+  - "kibanauser"
+  - "readall"
+  description: "Wazuh dashboard read-only user"

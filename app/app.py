@@ -224,6 +224,9 @@ def api_get_note(note_id: int):
     if not note:
         return jsonify({"error": "Note not found"}), 404
 
+    client_ip = request.headers.get("X-Forwarded-For", request.remote_addr or "127.0.0.1")
+    logger.info(f"[NOTE_ACCESS] note_id={note_id} ip={client_ip} is_private={note['is_private']} owner_id={note['user_id']}")
+
     return jsonify({"note": dict(note)}), 200
 
 

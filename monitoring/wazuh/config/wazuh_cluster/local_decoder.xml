@@ -1,0 +1,32 @@
+<!-- ======================================================================
+     Custom Wazuh Decoders for SecOps-Pipeline Target App (PCRE2)
+     Matches both raw stdout logs and Kubernetes containerd CRI-prefixed logs:
+       2026-12-24 09:00:00,000 [INFO] [AUTH_FAILURE] user=admin ip=10.244.0.1 details=Invalid credentials json={...}
+       2026-12-24 09:00:00,000 [INFO] [NOTE_ACCESS] note_id=2 ip=10.244.0.1 is_private=1 owner_id=3
+     ====================================================================== -->
+
+<decoder name="secops-app-auth">
+  <prematch type="pcre2">\[AUTH_FAILURE\]|\[AUTH_SUCCESS\]</prematch>
+</decoder>
+
+<decoder name="secops-app-auth-fields">
+  <parent>secops-app-auth</parent>
+  <regex type="pcre2">\[(AUTH_FAILURE|AUTH_SUCCESS)\]\s+user=([^\s]*)\s+ip=([^\s]+)\s+details=(.*?)\s+json=</regex>
+  <order>event_type, dstuser, srcip, details</order>
+</decoder>
+
+<decoder name="secops-app-auth-fallback">
+  <parent>secops-app-auth</parent>
+  <regex type="pcre2">\[(AUTH_FAILURE|AUTH_SUCCESS)\]\s+user=([^\s]*)\s+ip=([^\s]+)</regex>
+  <order>event_type, dstuser, srcip</order>
+</decoder>
+
+<decoder name="secops-app-note">
+  <prematch type="pcre2">\[NOTE_ACCESS\]</prematch>
+</decoder>
+
+<decoder name="secops-app-note-fields">
+  <parent>secops-app-note</parent>
+  <regex type="pcre2">\[NOTE_ACCESS\]\s+note_id=(\d+)\s+ip=([^\s]+)\s+is_private=([^\s]+)\s+owner_id=([^\s]+)</regex>
+  <order>note_id, srcip, is_private, owner_id</order>
+</decoder>

@@ -5,7 +5,7 @@
 **Auteur** : Amhidi Hamza  
 **Projet** : Plateforme DevSecOps de Sécurité CI/CD, Orchestration et Supervision SOC (SAST, K8s, Wazuh, ELK, TheHive)  
 **Dépôt GitHub** : [echoenvoy/SecOps-Pipeline](https://github.com/echoenvoy/SecOps-Pipeline)  
-**Dernière mise à jour** : 23 Décembre 2026  
+**Dernière mise à jour** : 24 Décembre 2026  
 
 ---
 
@@ -19,7 +19,7 @@
 | **Phase 3** | **Intégration SAST avec Semgrep** | **TERMINÉ** | 19/11/2026 |
 | **Phase 4** | **Gate de qualité et sécurité avec SonarQube** | **TERMINÉ** | 23/12/2026 |
 | **Phase 5** | **Build conteneurisé et déploiement Kubernetes** | **TERMINÉ** | 23/12/2026 |
-| **Phase 6** | Surveillance Runtime et HIDS avec Wazuh | À venir | — |
+| **Phase 6** | **Surveillance Runtime et HIDS avec Wazuh** | **TERMINÉ** | 24/12/2026 |
 | **Phase 7** | Centralisation des logs et tableaux de bord ELK | À venir | — |
 | **Phase 8** | Gestion d'incidents avec TheHive | À venir | — |
 | **Phase 9** | Automatisation Alert-to-Case (Optionnel) | À venir | — |
@@ -450,3 +450,61 @@ Mettre en place un registre de conteneurs local (`localhost:5000`), configurer l
 
 #### 4. Prochaine Étape
 - **Phase 6 — Surveillance Runtime et HIDS avec Wazuh** (Issue **#10**) : Déploiement de Wazuh Manager/Indexer/Dashboard sur `devsecops-net`, enregistrement des agents, activation du FIM sur les fichiers sensibles et création de règles personnalisées pour détecter les attaques brute-force (`[AUTH_FAILURE]`) et accès IDOR.
+
+
+---
+
+### Phase 6 — Surveillance Runtime et HIDS avec Wazuh (24/12/2026)
+
+#### 1. Objectif de la Phase
+Déployer la stack **Wazuh v4.9.0** (`wazuh.indexer`, `wazuh.manager`, `wazuh.dashboard`) sur le réseau isolé `devsecops-net`, enregistrer un agent réel sur le nœud Kubernetes `devsecops-lab-control-plane`, activer le **FIM** temps réel sur les fichiers sensibles (`/etc` et `/etc/secops-app/config.py`), créer des décodeurs/règles personnalisés (brute force, IDOR, SQLi, FIM) et vérifier la génération d'alertes dans `/var/ossec/logs/alerts/alerts.json`.
+
+---
+
+#### 2. Actions Réalisées en Détail
+
+##### A. Branche Git & Gestion des Ressources
+- Création de la branche `feat/phase-6-wazuh-monitoring` liée à l'Issue GitHub **#10**.
+- Arrêt temporaire de `sonarqube` (volumes préservés) conformément à la mitigation du document de spécification (Tableau 7 : exécution séquentielle sur lab portable) afin de libérer ~2,4 Go de RAM.
+
+##### B. Déploiement Wazuh v4.9.0 (`monitoring/wazuh/`)
+- **`monitoring/wazuh/docker-compose.yml`** : `wazuh.indexer`, `wazuh.manager`, `wazuh.dashboard` (v`4.9.0`) sur `devsecops-net`, exposés uniquement sur `127.0.0.1` (`8443` dashboard, `9200` indexer, `55000` API, `1514`/`1515` agents). Heap JVM de l'indexer réglé à `-Xms768m -Xmx768m` et `vulnerability-detection` désactivé par défaut pour préserver la RAM/disque du lab.
+- **`monitoring/wazuh/setup-wazuh.ps1`** : Génère de façon idempotente uniquement des fichiers ignorés par Git (`monitoring/wazuh/.env`, `internal_users.yml` avec hashes bcrypt, `wazuh.yml` et certificats TLS via `wazuh/wazuh-certs-generator:0.0.2`).
+- **Modèles propres commis** : `certs.yml`, `wazuh.indexer.yml`, `opensearch_dashboards.yml`, `wazuh_manager.conf`, `internal_users.yml.example`, `wazuh.yml.example`.
+
+##### C. Décodeurs & Règles Personnalisés (`local_decoder.xml`, `local_rules.xml`)
+- Décodeurs **PCRE2** compatibles logs applicatifs et logs Kubernetes CRI :
+  - `secops-app-auth` (`[AUTH_FAILURE]` / `[AUTH_SUCCESS]` -> `event_type`, `dstuser`, `srcip`, `details`).
+  - `secops-app-note` (`[NOTE_ACCESS]` -> `note_id`, `srcip`, `is_private`, `owner_id`).
+- Règles personnalisées (ID `100100–100120`) mappées MITRE ATT&CK :
+  - `100100` (Niveau 3) : Succès d'authentification.
+  - `100101` (Niveau 5, `T1110`) : Échec d'authentification unitaire.
+  - **`100102` (Niveau 12, `T1110.001`)** : **Attaque Brute-Force** (5+ échecs en 60s depuis la même IP).
+  - `100103` (Niveau 10, `T1190`) : Tentative d'injection SQL détectée dans les logs d'auth.
+  - `100110` (Niveau 4) : Accès unitaire à une note (`[NOTE_ACCESS]`).
+  - **`100111` (Niveau 10, `T1087`)** : **Énumération IDOR-like** (5+ accès notes en 60s depuis la même IP).
+  - **`100120` (Niveau 12, `T1565.001`)** : **Violation FIM critique** sur `config.py`.
+- Ajout de la télémétrie `logger.info("[NOTE_ACCESS] ...")` dans `app/app.py` (`api_get_note`).
+
+##### D. Enrôlement de l'Agent & FIM (`monitoring/wazuh/install-agent-kind.ps1`)
+- Installation de `wazuh-agent 4.9.0-1` (avec `lsb-release`) directement sur le nœud Kubernetes `devsecops-lab-control-plane` (`ID: 001`, nom `kind-devsecops-node`, statut **`Active`**).
+- Surveillance **FIM temps réel** (`realtime="yes" report_changes="yes"`) sur `/etc/secops-app` (copie de `config.py`), `/etc/kubernetes/manifests` et `/etc`.
+- Collecte des logs des pods Kubernetes (`/var/log/pods/devsecops-app_target-app-*/target-app/*.log`) et `/var/log/secops-target-app.log`.
+
+---
+
+#### 3. Résultats de Validation Technique (Checkpoints)
+
+| Critère / Scénario | Commande / Règle | Résultat Obtenu | Statut |
+| :--- | :--- | :--- | :---: |
+| **Syntaxe décodeurs/règles** | `wazuh-analysisd -t` & `wazuh-logtest` | Exit code `0`; `100101` (Lvl 5) & `100110` (Lvl 4) validés | **VALIDÉ** |
+| **Agent enrôlé** | `/var/ossec/bin/agent_control -l` | `ID: 001`, `kind-devsecops-node` — **`Active`** | **VALIDÉ** |
+| **Attaque Brute-Force** | `simulate-attacks.ps1` -> **Règle `100102`** | Alerte **Niveau 12** générée dans `alerts.json` | **VALIDÉ** |
+| **Énumération IDOR** | `simulate-attacks.ps1` -> **Règle `100111`** | Alerte **Niveau 10** générée dans `alerts.json` | **VALIDÉ** |
+| **Violation FIM temps réel** | Modification `/etc/secops-app/config.py` -> **Règle `100120`** | Alerte **Niveau 12** générée en ~2s (fichier restauré ensuite) | **VALIDÉ** |
+| **Isolation des secrets/certs** | `git check-ignore -v` | `.env`, `certs/`, `internal_users.yml`, `wazuh.yml` ignorés | **VALIDÉ** |
+
+---
+
+#### 4. Prochaine Étape
+- **Phase 7 — Centralisation des Logs et Tableaux de Bord Elastic Stack (ELK)** (Issue **#11**) : Vérification/enrichissement des index `wazuh-alerts-*`, construction de tableaux de bord SOC (volume par sévérité, top 10 règles, table IP sources/échecs d'auth) et export NDJSON dans `monitoring/elk/`.

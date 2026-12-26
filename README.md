@@ -81,7 +81,7 @@ devsecops-platform/
 │   ├── semgrep/          # Custom Semgrep rules and scan policies
 │   └── sonar/            # Docker Compose, Quality Gate policy & bootstrap script
 ├── monitoring/
-│   ├── wazuh/            # Wazuh manager and agent configurations (ossec.conf, rules)
+│   ├── wazuh/            # Wazuh v4.9.0 Compose, rules, decoders, agent & attack scripts
 │   └── elk/              # Elasticsearch, Logstash/Filebeat, and exported Kibana dashboards
 ├── ir/
 │   └── thehive/          # TheHive configuration, case templates, and automation connector
@@ -99,7 +99,7 @@ devsecops-platform/
 - [x] **Phase 3 — SAST Integration with Semgrep**: Pipeline gate failing on high-severity vulnerabilities.
 - [x] **Phase 4 — Code Quality Gate with SonarQube**: Complementary quality & security hotspot checks.
 - [x] **Phase 5 — Containerized Build and Kubernetes Deployment**: Automated image build and Kubernetes deployment.
-- [ ] **Phase 6 — Wazuh Runtime Monitoring**: Wazuh agent/manager deployment, FIM, and brute-force detection.
+- [x] **Phase 6 — Wazuh Runtime Monitoring**: Wazuh agent/manager deployment, FIM, and brute-force detection.
 - [ ] **Phase 7 — Elastic Stack Integration**: Log centralization, indexing, and SOC Kibana dashboards.
 - [ ] **Phase 8 — Incident Response with TheHive**: Case management workflow from qualified alerts.
 - [ ] **Phase 9 — Alert-to-Case Automation (Optional)**: Connector script bridging alerts into TheHive cases.
@@ -197,3 +197,16 @@ kubectl -n devsecops-app get deploy,svc,pods -o wide
 > - `registry` running on `127.0.0.1:5000` connected to `devsecops-net` (`target-app` tagged with commit SHA and `latest`).
 > - `deployment.apps/target-app` reports `2/2` ready pods running as `uid=1000(appuser)`.
 > - `service/target-app` (`ClusterIP`, `80 -> 8080`) returns `{"status": "UP"}` on `/health` from inside the cluster.
+
+## 11. Phase 6 Validation Checkpoint
+Bootstrap secrets/TLS certs, start the Wazuh v4.9.0 stack on `devsecops-net`, enroll the agent on `kind-devsecops-lab`, and run the simulated attacks:
+```powershell
+powershell -ExecutionPolicy Bypass -File monitoring/wazuh/setup-wazuh.ps1
+docker compose -f monitoring/wazuh/docker-compose.yml up -d
+powershell -ExecutionPolicy Bypass -File monitoring/wazuh/install-agent-kind.ps1
+powershell -ExecutionPolicy Bypass -File monitoring/wazuh/simulate-attacks.ps1
+```
+> **Expected Output:**
+> - Agent `kind-devsecops-node` (`ID: 001`) reports **`Active`** on `wazuh.manager`.
+> - `alerts.json` records **Rule `100102`** (Level 12 brute force), **Rule `100111`** (Level 10 IDOR enumeration), and **Rule `100120`** (Level 12 real-time FIM modification on `/etc/secops-app/config.py`).
+> - Local dashboard: `https://127.0.0.1:8443` (credentials generated in gitignored `monitoring/wazuh/.env`).
