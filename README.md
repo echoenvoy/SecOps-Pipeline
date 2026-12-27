@@ -82,7 +82,7 @@ devsecops-platform/
 │   └── sonar/            # Docker Compose, Quality Gate policy & bootstrap script
 ├── monitoring/
 │   ├── wazuh/            # Wazuh v4.9.0 Compose, rules, decoders, agent & attack scripts
-│   └── elk/              # Elasticsearch, Logstash/Filebeat, and exported Kibana dashboards
+│   └── elk/              # Log shipper, Filebeat config, SOC dashboards (NDJSON) & verifier
 ├── ir/
 │   └── thehive/          # TheHive configuration, case templates, and automation connector
 ├── docs/                 # Architectural diagrams, vulnerability inventory, IR runbook
@@ -100,7 +100,7 @@ devsecops-platform/
 - [x] **Phase 4 — Code Quality Gate with SonarQube**: Complementary quality & security hotspot checks.
 - [x] **Phase 5 — Containerized Build and Kubernetes Deployment**: Automated image build and Kubernetes deployment.
 - [x] **Phase 6 — Wazuh Runtime Monitoring**: Wazuh agent/manager deployment, FIM, and brute-force detection.
-- [ ] **Phase 7 — Elastic Stack Integration**: Log centralization, indexing, and SOC Kibana dashboards.
+- [x] **Phase 7 — Elastic Stack Integration**: Log centralization, indexing, and SOC Kibana dashboards.
 - [ ] **Phase 8 — Incident Response with TheHive**: Case management workflow from qualified alerts.
 - [ ] **Phase 9 — Alert-to-Case Automation (Optional)**: Connector script bridging alerts into TheHive cases.
 - [ ] **Phase 10 — End-to-End Demonstration and Documentation**: Full before/after rehearsal, walkthrough, and demo recording.
@@ -210,3 +210,15 @@ powershell -ExecutionPolicy Bypass -File monitoring/wazuh/simulate-attacks.ps1
 > - Agent `kind-devsecops-node` (`ID: 001`) reports **`Active`** on `wazuh.manager`.
 > - `alerts.json` records **Rule `100102`** (Level 12 brute force), **Rule `100111`** (Level 10 IDOR enumeration), and **Rule `100120`** (Level 12 real-time FIM modification on `/etc/secops-app/config.py`).
 > - Local dashboard: `https://127.0.0.1:8443` (credentials generated in gitignored `monitoring/wazuh/.env`).
+
+## 12. Phase 7 Validation Checkpoint
+Import & export the SOC dashboards (NDJSON), ship live `target-app` pod logs into `app-logs-*`, and verify aggregations and ingestion latency:
+```powershell
+powershell -ExecutionPolicy Bypass -File monitoring/elk/build-dashboards.ps1
+powershell -ExecutionPolicy Bypass -File monitoring/elk/verify-elk-dashboards.ps1
+```
+> **Expected Output:**
+> - Indices `wazuh-alerts-*` and `app-logs-*` populated and searchable in Discover.
+> - Saved objects imported (`SecOps-Pipeline — SOC Overview Dashboard` + 5 visualizations + 2 saved searches + 2 index patterns) and exported to `monitoring/elk/secops-soc-dashboards.ndjson`.
+> - Live event-to-indexed latency measured at ~`6.75s`!
+> - SOC Dashboard URL: `https://127.0.0.1:8443/app/dashboards#/view/secops-soc-overview-dashboard`

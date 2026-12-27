@@ -5,7 +5,7 @@
 **Auteur** : Amhidi Hamza  
 **Projet** : Plateforme DevSecOps de Sécurité CI/CD, Orchestration et Supervision SOC (SAST, K8s, Wazuh, ELK, TheHive)  
 **Dépôt GitHub** : [echoenvoy/SecOps-Pipeline](https://github.com/echoenvoy/SecOps-Pipeline)  
-**Dernière mise à jour** : 24 Décembre 2026  
+**Dernière mise à jour** : 26 Décembre 2026  
 
 ---
 
@@ -20,7 +20,7 @@
 | **Phase 4** | **Gate de qualité et sécurité avec SonarQube** | **TERMINÉ** | 23/12/2026 |
 | **Phase 5** | **Build conteneurisé et déploiement Kubernetes** | **TERMINÉ** | 23/12/2026 |
 | **Phase 6** | **Surveillance Runtime et HIDS avec Wazuh** | **TERMINÉ** | 24/12/2026 |
-| **Phase 7** | Centralisation des logs et tableaux de bord ELK | À venir | — |
+| **Phase 7** | **Centralisation des logs et tableaux de bord ELK** | **TERMINÉ** | 26/12/2026 |
 | **Phase 8** | Gestion d'incidents avec TheHive | À venir | — |
 | **Phase 9** | Automatisation Alert-to-Case (Optionnel) | À venir | — |
 | **Phase 10**| Démonstration de bout en bout et rapport final | À venir | — |
@@ -508,3 +508,54 @@ Déployer la stack **Wazuh v4.9.0** (`wazuh.indexer`, `wazuh.manager`, `wazuh.da
 
 #### 4. Prochaine Étape
 - **Phase 7 — Centralisation des Logs et Tableaux de Bord Elastic Stack (ELK)** (Issue **#11**) : Vérification/enrichissement des index `wazuh-alerts-*`, construction de tableaux de bord SOC (volume par sévérité, top 10 règles, table IP sources/échecs d'auth) et export NDJSON dans `monitoring/elk/`.
+
+
+---
+
+### Phase 7 — Centralisation des Logs et Tableaux de Bord Elastic Stack (ELK) (26/12/2026)
+
+#### 1. Objectif de la Phase
+Centraliser les alertes de sécurité Wazuh (`wazuh-alerts-*`) et les logs applicatifs Kubernetes (`app-logs-*`) dans l'indexer compatible Elasticsearch/OpenSearch (`https://127.0.0.1:9200`), construire des tableaux de bord SOC complets dans OpenSearch Dashboards / Kibana (`https://127.0.0.1:8443`), les exporter en **NDJSON** sous contrôle de version (`monitoring/elk/`), et mesurer la latence de détection bout-en-bout.
+
+---
+
+#### 2. Actions Réalisées en Détail
+
+##### A. Branche Git & Architecture Légère (Implementation Plan Phase 7, Option 1)
+- Création de la branche `feat/phase-7-elk-dashboards` liée à l'Issue GitHub **#11**.
+- Réutilisation de l'indexer et du dashboard intégrés à Wazuh v4.9.0 (**OpenSearch / OpenSearch Dashboards `2.13.0`**, API Elasticsearch/Kibana compatible) conformément à l'étape 1 du plan d'implémentation — évitant de doubler l'empreinte RAM sur un lab portable de 16 Go.
+
+##### B. Collecte des Logs Applicatifs (`app-logs-*`)
+- **`monitoring/elk/ship-app-logs.py`** : Script léger (stdlib Python uniquement, sans conteneur additionnel) extrayant les logs des pods Kubernetes `target-app`, les parsant en JSON structuré (`@timestamp`, `event_type`, `user`, `ip`, `note_id`, `kubernetes.pod`) et les indexant de façon idempotente dans `app-logs-YYYY.MM.DD` avec template `_index_template/secops-app-logs` (`number_of_replicas: 0`).
+- **`monitoring/elk/filebeat-app-logs.yml`** : Configuration Filebeat de référence pour déploiement Kubernetes/production multi-nœuds.
+
+##### C. Index Patterns, Saved Searches & Tableaux de Bord SOC (`monitoring/elk/build-dashboards.ps1`)
+Importés via `/api/saved_objects/_import?overwrite=true` puis exportés en **NDJSON** canonique dans **`monitoring/elk/secops-soc-dashboards.ndjson`** (11 lignes / 10 objets) :
+- **Index patterns** : `wazuh-alerts-*` (`timestamp`) et `app-logs-*` (`@timestamp`).
+- **Saved searches (Discover)** :
+  - `SecOps — High-Severity Alerts (level >= 10)`
+  - `SecOps — Authentication Failures`
+- **Visualisations (5 panneaux)** :
+  1. `SecOps — Total Security Alerts` (KPI metric)
+  2. `SecOps — Alert Volume Over Time by Rule Level` (histogramme empilé)
+  3. `SecOps — Top 10 Rule IDs & Descriptions` (barres horizontales)
+  4. `SecOps — Auth Failures by Source IP & Agent` (tableau IP source / hôte / utilisateur)
+  5. `SecOps — MITRE ATT&CK Tactics Distribution` (donut chart)
+- **Dashboard unifié** : `SecOps-Pipeline — SOC Overview Dashboard` (`/app/dashboards#/view/secops-soc-overview-dashboard`).
+
+---
+
+#### 3. Résultats de Validation Technique (Checkpoints)
+
+| Critère de validation | Commande / Cible | Résultat Obtenu | Statut |
+| :--- | :--- | :--- | :---: |
+| **Index `wazuh-alerts-*`** | `GET /_cat/indices/wazuh-alerts-*` | `green open` — **423** alertes indexées | **VALIDÉ** |
+| **Index `app-logs-*`** | `python monitoring/elk/ship-app-logs.py` | **126** logs K8s indexés (`errors=0`) | **VALIDÉ** |
+| **Objets sauvegardés & NDJSON** | `build-dashboards.ps1` | 10 objets importés (`success=True`), export NDJSON vérifié (11 lignes) | **VALIDÉ** |
+| **Agrégations des 3 panneaux requis** | `verify-elk-dashboards.ps1` | Niveaux 3/4/5/7/10/12, Top règles & IP `203.0.113.42` (`18` échecs) | **VALIDÉ** |
+| **Latence événement -> index** | Sonde `ELK_PROBE_*` dans `verify-elk-dashboards.ps1` | Visible dans `wazuh-alerts-*` en **6.75 s** | **VALIDÉ** |
+
+---
+
+#### 4. Prochaine Étape
+- **Phase 8 — Gestion d'Incidents avec TheHive** (Issue **#12**) : Déploiement de TheHive, création du template de cas `wazuh-alert`, procédure manuelle SOC (`docs/ir-procedure.md`) et cycle complet d'un incident de `New` à `Closed`.
