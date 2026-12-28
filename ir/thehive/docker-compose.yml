@@ -1,0 +1,56 @@
+# ==============================================================================
+# TheHive 4 (Open-Source Incident Response & Case Management) — Local Lab
+# Ref: Implementation Plan (Phase 8) & Issue #12
+# Network: devsecops-net (external, created in Phase 0)
+# Storage: Embedded BerkeleyJE + Lucene (laptop-friendly; fits alongside Wazuh
+#          and kind within 16 GB RAM). For multi-node production deployments,
+#          switch db.janusgraph.storage.backend to cql (Cassandra) and
+#          index.search.backend to elasticsearch.
+# Port:    127.0.0.1:9001 -> 9000 (avoids conflict with SonarQube on 9000)
+# Usage:
+#   1. powershell -ExecutionPolicy Bypass -File ir/thehive/setup-thehive.ps1 -InitConfigOnly
+#   2. docker compose -f ir/thehive/docker-compose.yml up -d
+#   3. powershell -ExecutionPolicy Bypass -File ir/thehive/setup-thehive.ps1
+# ==============================================================================
+
+services:
+  thehive-init:
+    image: thehiveproject/thehive4:4.1.24-1
+    container_name: thehive-init
+    user: "0:0"
+    entrypoint: ["sh", "-c", "mkdir -p /opt/thp/thehive/data/db /opt/thp/thehive/data/index /opt/thp/thehive/data/files && chown -R 1000:1000 /opt/thp/thehive/data"]
+    volumes:
+      - thehive_db:/opt/thp/thehive/data/db
+      - thehive_index:/opt/thp/thehive/data/index
+      - thehive_files:/opt/thp/thehive/data/files
+    restart: "no"
+
+  thehive:
+    image: thehiveproject/thehive4:4.1.24-1
+    container_name: thehive
+    hostname: thehive
+    restart: unless-stopped
+    depends_on:
+      thehive-init:
+        condition: service_completed_successfully
+    ports:
+      - "127.0.0.1:9001:9000"
+    command: ["--no-config-secret"]
+    environment:
+      - "JAVA_OPTS=-Xms384m -Xmx768m"
+    volumes:
+      - ./application.conf:/etc/thehive/application.conf:ro
+      - thehive_db:/opt/thp/thehive/data/db
+      - thehive_index:/opt/thp/thehive/data/index
+      - thehive_files:/opt/thp/thehive/data/files
+    networks:
+      - devsecops-net
+
+volumes:
+  thehive_db:
+  thehive_index:
+  thehive_files:
+
+networks:
+  devsecops-net:
+    external: true

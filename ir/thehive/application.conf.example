@@ -1,0 +1,20 @@
+# Template ONLY — setup-thehive.ps1 generates ir/thehive/application.conf (gitignored).
+# Never commit real play.http.secret.key values to Git.
+
+play.http.secret.key = "<generated-at-setup-time>"
+
+db.janusgraph {
+  storage {
+    backend = berkeleyje
+    directory = /opt/thp/thehive/data/db
+  }
+  index.search {
+    backend = lucene
+    directory = /opt/thp/thehive/data/index
+  }
+}
+
+storage {
+  provider = localfs
+  localfs.location = /opt/thp/thehive/data/files
+}
