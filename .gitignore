@@ -47,6 +47,8 @@ monitoring/wazuh/.env
 monitoring/wazuh/config/wazuh_indexer_ssl_certs/
 monitoring/wazuh/config/wazuh_indexer/internal_users.yml
 monitoring/wazuh/config/wazuh_dashboard/wazuh.yml
+ir/thehive/.env
+ir/thehive/application.conf
 
 # IDE and OS
 .idea/

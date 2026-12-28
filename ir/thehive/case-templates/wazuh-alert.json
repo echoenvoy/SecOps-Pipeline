@@ -1,0 +1,42 @@
+{
+  "name": "wazuh-alert",
+  "displayName": "Wazuh Security Alert Incident",
+  "titlePrefix": "[WAZUH] ",
+  "description": "Standard incident response template for qualified Wazuh/ELK alerts in SecOps-Pipeline.",
+  "severity": 2,
+  "tlp": 2,
+  "pap": 2,
+  "tags": ["wazuh", "secops-pipeline", "soc"],
+  "flag": false,
+  "tasks": [
+    {
+      "title": "Triage",
+      "group": "identification",
+      "description": "Validate alert authenticity, confirm originating Wazuh rule ID, extract observables (source IP, username, affected host, rule ID), and assign final severity.",
+      "flag": true,
+      "order": 0
+    },
+    {
+      "title": "Containment",
+      "group": "containment",
+      "description": "Isolate the threat source (block source IP / revoke compromised credentials / verify affected Kubernetes pod integrity).",
+      "flag": false,
+      "order": 1
+    },
+    {
+      "title": "Eradication",
+      "group": "eradication",
+      "description": "Remediate root cause (patch vulnerability, enforce rate limiting or authentication controls, restore tampered config files).",
+      "flag": false,
+      "order": 2
+    },
+    {
+      "title": "Lessons Learned",
+      "group": "post-incident",
+      "description": "Document timeline, detection latency, false-positive tuning notes, and update Wazuh/Semgrep/SonarQube rules before closing the case.",
+      "flag": false,
+      "order": 3
+    }
+  ],
+  "customFields": {}
+}

@@ -84,7 +84,7 @@ devsecops-platform/
 │   ├── wazuh/            # Wazuh v4.9.0 Compose, rules, decoders, agent & attack scripts
 │   └── elk/              # Log shipper, Filebeat config, SOC dashboards (NDJSON) & verifier
 ├── ir/
-│   └── thehive/          # TheHive configuration, case templates, and automation connector
+│   └── thehive/          # TheHive 4 Compose, wazuh-alert template, bootstrap & walkthrough
 ├── docs/                 # Architectural diagrams, vulnerability inventory, IR runbook
 └── Documentation/        # Official academic specification and detailed implementation plan
 ```
@@ -101,7 +101,7 @@ devsecops-platform/
 - [x] **Phase 5 — Containerized Build and Kubernetes Deployment**: Automated image build and Kubernetes deployment.
 - [x] **Phase 6 — Wazuh Runtime Monitoring**: Wazuh agent/manager deployment, FIM, and brute-force detection.
 - [x] **Phase 7 — Elastic Stack Integration**: Log centralization, indexing, and SOC Kibana dashboards.
-- [ ] **Phase 8 — Incident Response with TheHive**: Case management workflow from qualified alerts.
+- [x] **Phase 8 — Incident Response with TheHive**: Case management workflow from qualified alerts.
 - [ ] **Phase 9 — Alert-to-Case Automation (Optional)**: Connector script bridging alerts into TheHive cases.
 - [ ] **Phase 10 — End-to-End Demonstration and Documentation**: Full before/after rehearsal, walkthrough, and demo recording.
 
@@ -222,3 +222,16 @@ powershell -ExecutionPolicy Bypass -File monitoring/elk/verify-elk-dashboards.ps
 > - Saved objects imported (`SecOps-Pipeline — SOC Overview Dashboard` + 5 visualizations + 2 saved searches + 2 index patterns) and exported to `monitoring/elk/secops-soc-dashboards.ndjson`.
 > - Live event-to-indexed latency measured at ~`6.75s`!
 > - SOC Dashboard URL: `https://127.0.0.1:8443/app/dashboards#/view/secops-soc-overview-dashboard`
+
+## 13. Phase 8 Validation Checkpoint
+Deploy TheHive 4 (`http://127.0.0.1:9001`), bootstrap org/analyst/template, and walk a real Phase 6 Wazuh alert from `New` to `Resolved`:
+```powershell
+powershell -ExecutionPolicy Bypass -File ir/thehive/setup-thehive.ps1 -InitConfigOnly
+docker compose -f ir/thehive/docker-compose.yml up -d
+powershell -ExecutionPolicy Bypass -File ir/thehive/setup-thehive.ps1
+powershell -ExecutionPolicy Bypass -File ir/thehive/walkthrough-test-case.ps1
+```
+> **Expected Output:**
+> - Organisation `SecOps-SOC`, analyst `analyst@secops.local`, and case template `wazuh-alert` (4 tasks) created.
+> - Case created from a live Wazuh Level 12 alert with 4 observables, all 4 tasks completed (`Triage`, `Containment`, `Eradication`, `Lessons Learned`), and closed as `Resolved` / `TruePositive`.
+> - Runbook: [docs/ir-procedure.md](docs/ir-procedure.md). Credentials & API key stored locally in gitignored `ir/thehive/.env`.

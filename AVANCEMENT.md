@@ -5,7 +5,7 @@
 **Auteur** : Amhidi Hamza  
 **Projet** : Plateforme DevSecOps de Sécurité CI/CD, Orchestration et Supervision SOC (SAST, K8s, Wazuh, ELK, TheHive)  
 **Dépôt GitHub** : [echoenvoy/SecOps-Pipeline](https://github.com/echoenvoy/SecOps-Pipeline)  
-**Dernière mise à jour** : 26 Décembre 2026  
+**Dernière mise à jour** : 27 Décembre 2026  
 
 ---
 
@@ -21,7 +21,7 @@
 | **Phase 5** | **Build conteneurisé et déploiement Kubernetes** | **TERMINÉ** | 23/12/2026 |
 | **Phase 6** | **Surveillance Runtime et HIDS avec Wazuh** | **TERMINÉ** | 24/12/2026 |
 | **Phase 7** | **Centralisation des logs et tableaux de bord ELK** | **TERMINÉ** | 26/12/2026 |
-| **Phase 8** | Gestion d'incidents avec TheHive | À venir | — |
+| **Phase 8** | **Gestion d'incidents avec TheHive** | **TERMINÉ** | 27/12/2026 |
 | **Phase 9** | Automatisation Alert-to-Case (Optionnel) | À venir | — |
 | **Phase 10**| Démonstration de bout en bout et rapport final | À venir | — |
 
@@ -559,3 +559,49 @@ Importés via `/api/saved_objects/_import?overwrite=true` puis exportés en **ND
 
 #### 4. Prochaine Étape
 - **Phase 8 — Gestion d'Incidents avec TheHive** (Issue **#12**) : Déploiement de TheHive, création du template de cas `wazuh-alert`, procédure manuelle SOC (`docs/ir-procedure.md`) et cycle complet d'un incident de `New` à `Closed`.
+
+
+---
+
+### Phase 8 — Gestion d'Incidents avec TheHive (27/12/2026)
+
+#### 1. Objectif de la Phase
+Déployer **TheHive 4** (`4.1.24-1`) sur `devsecops-net` pour gérer le cycle de vie des incidents SOC, configurer l'organisation `SecOps-SOC`, un compte analyste avec clé API, un template de cas `wazuh-alert` (4 tâches standard), documenter la procédure manuelle (`docs/ir-procedure.md`), et dérouler un cas complet de bout en bout à partir d'une vraie alerte Wazuh de Phase 6.
+
+---
+
+#### 2. Actions Réalisées en Détail
+
+##### A. Branche Git & Déploiement TheHive 4 (`ir/thehive/`)
+- Création de la branche `feat/phase-8-thehive-ir` liée à l'Issue GitHub **#12**.
+- **`ir/thehive/docker-compose.yml`** : TheHive `4.1.24-1` (open source, sans licence) sur `devsecops-net`, exposé sur `127.0.0.1:9001` (évite le conflit avec SonarQube sur `9000`), stockage embarqué **BerkeleyJE + Lucene** (~666 MiB RAM, fonctionne simultanément avec Wazuh et `kind`) + service d'initialisation `thehive-init` réglant les permissions `uid=1000`.
+- **`ir/thehive/application.conf.example`** : Modèle sans secret (le fichier `application.conf` et `.env` sont générés localement et ignorés par Git).
+
+##### B. Bootstrap, Template & Procédure SOC
+- **`ir/thehive/setup-thehive.ps1`** : Rotation du mot de passe `admin@thehive.local` par défaut, création de l'organisation `SecOps-SOC` et du compte `analyst@secops.local` (`org-admin`), génération de `THEHIVE_API_KEY` dans `ir/thehive/.env` (ignoré par Git), et import du template **`wazuh-alert`**.
+- **`ir/thehive/case-templates/wazuh-alert.json`** : Template comportant 4 tâches ordonnées (`Triage`, `Containment`, `Eradication`, `Lessons Learned`), TLP/PAP AMBER (`2`), et tags par défaut.
+- **`docs/ir-procedure.md`** : Runbook SOC complet définissant les rôles, le mapping de sévérité (Spec Section 5.4 : `<7` logué, `7–11` revue manuelle Medium, `>=12` High), l'extraction d'observables et les critères de clôture.
+
+##### C. Parcours Complet d'un Cas d'Incident (`ir/thehive/walkthrough-test-case.ps1`)
+- Récupération d'une vraie alerte Phase 6 (**ID `1798104536.735264`**, **Règle `100120`**, Niveau `12` — violation FIM sur `/etc/secops-app/config.py`).
+- Création du **Cas #2** (`id=~37032`) depuis le template `wazuh-alert`.
+- Attachement de **4 observables** (`rule ID`, `alert ID`, `agent/host`, `filename`).
+- Exécution des **4 tâches** (`Waiting` -> `InProgress` -> `Completed`) avec journaux de résolution.
+- Clôture du cas : **`status=Resolved`**, **`resolutionStatus=TruePositive`**.
+
+---
+
+#### 3. Résultats de Validation Technique (Checkpoints)
+
+| Critère de validation | Commande / Cible | Résultat Obtenu | Statut |
+| :--- | :--- | :--- | :---: |
+| **Santé TheHive 4** | `GET http://127.0.0.1:9001/api/status` | `HTTP 200` — v`4.1.24-1`, schéma `99/99` (`error: null`) | **VALIDÉ** |
+| **Organisation & API Key** | `setup-thehive.ps1` | `SecOps-SOC` + `analyst@secops.local` + `THEHIVE_API_KEY` | **VALIDÉ** |
+| **Template `wazuh-alert`** | `case-templates/wazuh-alert.json` | Importé avec 4 tâches standard | **VALIDÉ** |
+| **Cas de bout en bout** | `walkthrough-test-case.ps1` | **Cas #2** : 4 observables, 4 tâches `Completed`, `Resolved`/`TruePositive` | **VALIDÉ** |
+| **Isolation des secrets** | `git check-ignore -v` | `ir/thehive/.env` et `ir/thehive/application.conf` ignorés | **VALIDÉ** |
+
+---
+
+#### 4. Prochaine Étape
+- **Phase 9 — Automatisation Alert-to-Case** (Issue **#13**) : Connecteur Python (`ir/thehive/connector/`) interrogeant `wazuh-alerts-*` (règles niveau `>= 12`), déduplication par ID d'alerte et création automatique de cas enrichis dans TheHive.
