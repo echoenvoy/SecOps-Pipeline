@@ -49,6 +49,7 @@ monitoring/wazuh/config/wazuh_indexer/internal_users.yml
 monitoring/wazuh/config/wazuh_dashboard/wazuh.yml
 ir/thehive/.env
 ir/thehive/application.conf
+ir/thehive/connector/state.json
 
 # IDE and OS
 .idea/

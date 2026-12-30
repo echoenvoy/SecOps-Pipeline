@@ -84,7 +84,7 @@ devsecops-platform/
 │   ├── wazuh/            # Wazuh v4.9.0 Compose, rules, decoders, agent & attack scripts
 │   └── elk/              # Log shipper, Filebeat config, SOC dashboards (NDJSON) & verifier
 ├── ir/
-│   └── thehive/          # TheHive 4 Compose, wazuh-alert template, bootstrap & walkthrough
+│   └── thehive/          # TheHive 4 Compose, wazuh-alert template, bootstrap & connector
 ├── docs/                 # Architectural diagrams, vulnerability inventory, IR runbook
 └── Documentation/        # Official academic specification and detailed implementation plan
 ```
@@ -102,7 +102,7 @@ devsecops-platform/
 - [x] **Phase 6 — Wazuh Runtime Monitoring**: Wazuh agent/manager deployment, FIM, and brute-force detection.
 - [x] **Phase 7 — Elastic Stack Integration**: Log centralization, indexing, and SOC Kibana dashboards.
 - [x] **Phase 8 — Incident Response with TheHive**: Case management workflow from qualified alerts.
-- [ ] **Phase 9 — Alert-to-Case Automation (Optional)**: Connector script bridging alerts into TheHive cases.
+- [x] **Phase 9 — Alert-to-Case Automation (Optional)**: Connector script bridging alerts into TheHive cases.
 - [ ] **Phase 10 — End-to-End Demonstration and Documentation**: Full before/after rehearsal, walkthrough, and demo recording.
 
 > 📋 **Suivi d'avancement détaillé** : Consultez le fichier [AVANCEMENT.md](file:///c:/Users/Hamza/Downloads/projet%20s5/AVANCEMENT.md) pour le journal chronologique complet de chaque phase, les commandes exécutées et les résultats de validation.
@@ -235,3 +235,14 @@ powershell -ExecutionPolicy Bypass -File ir/thehive/walkthrough-test-case.ps1
 > - Organisation `SecOps-SOC`, analyst `analyst@secops.local`, and case template `wazuh-alert` (4 tasks) created.
 > - Case created from a live Wazuh Level 12 alert with 4 observables, all 4 tasks completed (`Triage`, `Containment`, `Eradication`, `Lessons Learned`), and closed as `Resolved` / `TruePositive`.
 > - Runbook: [docs/ir-procedure.md](docs/ir-procedure.md). Credentials & API key stored locally in gitignored `ir/thehive/.env`.
+
+## 14. Phase 9 Validation Checkpoint
+Run the automated Alert-to-Case connector (`ir/thehive/connector/alert_to_case.py`) end-to-end against live simulated attacks:
+```powershell
+powershell -ExecutionPolicy Bypass -File ir/thehive/connector/verify-automation.ps1
+# Or run continuously in daemon mode:
+powershell -ExecutionPolicy Bypass -File ir/thehive/connector/run-connector.ps1 -Daemon -IntervalSeconds 15
+```
+> **Expected Output:**
+> - High-severity alerts (`rule.level >= 12` or critical rules `100102`, `100103`, `100111`, `100120`) automatically create enriched TheHive cases (`[AUTO][WAZUH] ...`) with observables (`ip`, `username`, `host`, `wazuh-rule`, `wazuh-alert-id`, `filename`).
+> - Re-polling confirms `created=0` (two-layer deduplication via `state.json` and TheHive `alert-<id>` tag).

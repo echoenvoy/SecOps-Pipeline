@@ -1,0 +1,3 @@
+# Optional client libraries (alert_to_case.py runs with Python 3.10+ stdlib out of the box)
+elasticsearch>=8.0.0
+thehive4py>=1.8.1
