@@ -5,7 +5,7 @@
 **Auteur** : Amhidi Hamza  
 **Projet** : Plateforme DevSecOps de Sécurité CI/CD, Orchestration et Supervision SOC (SAST, K8s, Wazuh, ELK, TheHive)  
 **Dépôt GitHub** : [echoenvoy/SecOps-Pipeline](https://github.com/echoenvoy/SecOps-Pipeline)  
-**Dernière mise à jour** : 27 Décembre 2026  
+**Dernière mise à jour** : 28 Décembre 2026  
 
 ---
 
@@ -22,7 +22,7 @@
 | **Phase 6** | **Surveillance Runtime et HIDS avec Wazuh** | **TERMINÉ** | 24/12/2026 |
 | **Phase 7** | **Centralisation des logs et tableaux de bord ELK** | **TERMINÉ** | 26/12/2026 |
 | **Phase 8** | **Gestion d'incidents avec TheHive** | **TERMINÉ** | 27/12/2026 |
-| **Phase 9** | Automatisation Alert-to-Case (Optionnel) | À venir | — |
+| **Phase 9** | **Automatisation Alert-to-Case (Optionnel)** | **TERMINÉ** | 28/12/2026 |
 | **Phase 10**| Démonstration de bout en bout et rapport final | À venir | — |
 
 ---
@@ -605,3 +605,40 @@ Déployer **TheHive 4** (`4.1.24-1`) sur `devsecops-net` pour gérer le cycle de
 
 #### 4. Prochaine Étape
 - **Phase 9 — Automatisation Alert-to-Case** (Issue **#13**) : Connecteur Python (`ir/thehive/connector/`) interrogeant `wazuh-alerts-*` (règles niveau `>= 12`), déduplication par ID d'alerte et création automatique de cas enrichis dans TheHive.
+
+
+---
+
+### Phase 9 — Automatisation Alert-to-Case (28/12/2026)
+
+#### 1. Objectif de la Phase
+Mettre en place un connecteur automatisé entre l'indexer Wazuh/ELK (`wazuh-alerts-*`) et **TheHive 4** afin de promouvoir automatiquement les alertes critiques (niveau `>= 12` ou règles critiques `100102`, `100103`, `100111`, `100120`) en cas d'incident enrichis d'observables, avec déduplication stricte.
+
+---
+
+#### 2. Actions Réalisées en Détail
+
+##### A. Branche Git & Connecteur (`ir/thehive/connector/`)
+- Création de la branche `feat/phase-9-alert-to-case-automation` liée à l'Issue GitHub **#13**.
+- **`ir/thehive/connector/alert_to_case.py`** :
+  - Interroge `wazuh-alerts-*` via l'API REST sur `https://127.0.0.1:9200` (`--once`, `--daemon --interval 15`, `--seed-existing`).
+  - Mappe automatiquement la sévérité (`level >= 12` -> High `3`, `7–11` -> Medium `2`, `< 7` -> Low `1`), applique le template `wazuh-alert` (4 tâches), et attache les observables (`ip` IOC, `username`, `host`, `wazuh-rule`, `wazuh-alert-id`, `filename`).
+  - Déduplication à double niveau : fichier d'état local `ir/thehive/connector/state.json` (ignoré par Git) + vérification côté serveur TheHive via le tag `alert-<id>`.
+- **`ir/thehive/connector/run-connector.ps1`** & **`ir/thehive/connector/verify-automation.ps1`** : Wrappers d'exécution et harnais de validation bout-en-bout.
+- **`ir/thehive/connector/requirements.txt`** : Dépendances documentées (le script fonctionne également avec la stdlib Python 3.10+).
+
+---
+
+#### 3. Résultats de Validation Technique (Checkpoints)
+
+| Critère de validation | Commande / Test | Résultat Obtenu | Statut |
+| :--- | :--- | :--- | :---: |
+| **Amorçage déduplication** | `alert_to_case.py --seed-existing` | `9` alertes historiques marquées dans `state.json` | **VALIDÉ** |
+| **Création auto sur attaque** | `simulate-attacks.ps1` + `alert_to_case.py --once` | **5 cas créés automatiquement** (**Cas #3 à #7**, règles `100102`, `100111`, `100120`, 4–5 observables chacun) | **VALIDÉ** |
+| **Déduplication au re-scan** | Second `alert_to_case.py --once` | **`created=0, skipped_dedup=14`** (0 doublon) | **VALIDÉ** |
+| **Isolation d'état & secrets** | `git check-ignore -v ir/thehive/connector/state.json` | Ignoré par Git | **VALIDÉ** |
+
+---
+
+#### 4. Prochaine Étape
+- **Phase 10 — Démonstration de Bout en Bout et Rapport Final** (Issue **#14**) : Répétition complète Shift-Left + Shift-Right, finalisation du README, métriques de validation et tag de release `v1.0`.
