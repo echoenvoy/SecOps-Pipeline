@@ -29,6 +29,9 @@ Write-Host "[2/4] Triggering live simulated attack (Brute-Force + IDOR + FIM)...
 & powershell -ExecutionPolicy Bypass -File monitoring/wazuh/simulate-attacks.ps1
 if ($LASTEXITCODE -ne 0) { throw "Attack simulation failed." }
 
+# Wait briefly for the post-check config.py restoration FIM alert to flush into alerts.json
+Start-Sleep -Seconds 10
+
 # 3. Poll once and assert automatic case creation
 Write-Host ""
 Write-Host "[3/4] Running Alert-to-Case connector (--once)..." -ForegroundColor Yellow

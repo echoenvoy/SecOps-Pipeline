@@ -92,8 +92,24 @@ if ($LASTEXITCODE -ne 0) {
 }
 Write-Host "[OK] Deployment rollout succeeded." -ForegroundColor Green
 
-# 6. Verify running pod security context (UID 1000 / appuser)
-$podName = (& kubectl -n $Namespace get pods -l app=target-app --field-selector=status.phase=Running -o jsonpath='{.items[0].metadata.name}').Trim()
+# 6. Verify running pod security context (UID 1000 / appuser) on the newly rolled-out ReplicaSet
+$podName = ""
+for ($i = 0; $i -lt 10; $i++) {
+    $podsJson = (& kubectl -n $Namespace get pods -l app=target-app -o json) | ConvertFrom-Json
+    $readyPod = $podsJson.items | Where-Object {
+        -not $_.metadata.deletionTimestamp -and
+        $_.status.phase -eq "Running" -and
+        ($_.spec.containers | Where-Object { $_.image -eq $targetImage })
+    } | Select-Object -First 1
+    if ($readyPod) {
+        $podName = $readyPod.metadata.name
+        break
+    }
+    Start-Sleep -Seconds 2
+}
+if (-not $podName) {
+    throw "Could not find a non-terminating Running pod with image '$targetImage'."
+}
 $podId = (& kubectl -n $Namespace exec $podName -- id).Trim()
 Write-Host "[CHECK] Pod '$podName' id: $podId" -ForegroundColor DarkGray
 if ($podId -match "uid=0\(") {

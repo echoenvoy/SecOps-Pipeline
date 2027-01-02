@@ -13,6 +13,18 @@ Modern software development demands rapid deployment through CI/CD pipelines wit
 2. **Containerized Orchestration**: Automated container build (Docker) and cluster deployment (Kubernetes).
 3. **Shift-Right Security Operations (SOC)**: Continuous runtime monitoring (Wazuh HIDS/SIEM), centralized log analytics and dashboarding (Elastic Stack / ELK), and structured Incident Response and Case Management (TheHive).
 
+```mermaid
+flowchart LR
+    Dev["Developer<br/>(git push)"] --> S1["Stage 1: SAST<br/>Semgrep"]
+    S1 -->|Pass| S2["Stage 2: Quality Gate<br/>SonarQube"]
+    S2 -->|Pass| S3["Stage 3: Build<br/>Docker (non-root)"]
+    S3 -->|Push| S4["Stage 4: Deploy<br/>Kubernetes (kind)"]
+    S4 --> RT["Runtime Pod<br/>(devsecops-app)"]
+    RT -->|Logs & FIM| WZ["Wazuh Manager<br/>& Agent"]
+    WZ -->|Alerts| ELK["OpenSearch &<br/>SOC Dashboards"]
+    ELK -->|Level >= 12<br/>Auto-Case| TH["TheHive 4<br/>Incident Response"]
+```
+
 ```
 [Developer] 
     │
@@ -75,7 +87,8 @@ devsecops-platform/
 │   ├── deploy-k8s.ps1    # Kubernetes rollout, Secret setup & /health probe
 │   ├── simulate-pipeline.ps1 # Multi-stage pipeline execution simulator
 │   ├── verify-sast-gates.ps1 # Phase 3 Before / After verification harness
-│   └── verify-quality-gates.ps1 # Phase 4 Before / After verification harness
+│   ├── verify-quality-gates.ps1 # Phase 4 Before / After verification harness
+│   └── demo-e2e.ps1      # Phase 10 unified Shift-Left + Shift-Right orchestrator
 ├── reports/              # SAST & Quality Gate reports (JSON / SARIF, gitignored)
 ├── security/
 │   ├── semgrep/          # Custom Semgrep rules and scan policies
@@ -246,3 +259,53 @@ powershell -ExecutionPolicy Bypass -File ir/thehive/connector/run-connector.ps1 
 > **Expected Output:**
 > - High-severity alerts (`rule.level >= 12` or critical rules `100102`, `100103`, `100111`, `100120`) automatically create enriched TheHive cases (`[AUTO][WAZUH] ...`) with observables (`ip`, `username`, `host`, `wazuh-rule`, `wazuh-alert-id`, `filename`).
 > - Re-polling confirms `created=0` (two-layer deduplication via `state.json` and TheHive `alert-<id>` tag).
+
+## 15. Clean-Checkout Reproduction & Phase 10 End-to-End Orchestrator
+
+### Key Deliverables & Links
+| Deliverable | Path |
+| :--- | :--- |
+| **Intentional Vulnerabilities Registry** | [docs/vulnerabilities.md](docs/vulnerabilities.md) |
+| **CI/CD Secrets Contract** | [docs/ci-secrets-setup.md](docs/ci-secrets-setup.md) |
+| **Custom Semgrep Rules** | [security/semgrep/rules.yml](security/semgrep/rules.yml) |
+| **SonarQube Quality Gate Policy** | [security/sonar/quality-gate-policy.json](security/sonar/quality-gate-policy.json) |
+| **Exported SOC Dashboards (NDJSON)** | [monitoring/elk/secops-soc-dashboards.ndjson](monitoring/elk/secops-soc-dashboards.ndjson) |
+| **TheHive Case Template (`wazuh-alert`)** | [ir/thehive/case-templates/wazuh-alert.json](ir/thehive/case-templates/wazuh-alert.json) |
+| **SOC Incident Response Runbook** | [docs/ir-procedure.md](docs/ir-procedure.md) |
+
+### Local Lab Service Endpoints
+| Service | Local URL | Credentials Location (Gitignored) |
+| :--- | :--- | :--- |
+| **Local Registry** | `http://127.0.0.1:5000/v2/` | None (lab-only, `127.0.0.1` bound) |
+| **SonarQube** | `http://127.0.0.1:9000` | `sonar-admin.env` / `sonar-project.token` |
+| **Wazuh / SOC Dashboards** | `https://127.0.0.1:8443` | `monitoring/wazuh/.env` (`admin`) |
+| **Wazuh Indexer** | `https://127.0.0.1:9200` | `monitoring/wazuh/.env` (`admin`) |
+| **TheHive 4** | `http://127.0.0.1:9001` | `ir/thehive/.env` (`analyst@secops.local` + API key) |
+
+### Reproducing from a Clean Checkout (Phases 0–9)
+```powershell
+# 1. Network, kind cluster & local registry (Phases 0 & 5)
+docker network create devsecops-net
+kind create cluster --name devsecops-lab
+docker network connect devsecops-net devsecops-lab-control-plane
+powershell -ExecutionPolicy Bypass -File k8s/setup-local-registry.ps1
+
+# 2. Deploy target app to Kubernetes (Phase 5)
+powershell -ExecutionPolicy Bypass -File ci/build-image.ps1
+powershell -ExecutionPolicy Bypass -File ci/deploy-k8s.ps1
+
+# 3. Bootstrap & start Wazuh + agent + SOC Dashboards (Phases 6 & 7)
+powershell -ExecutionPolicy Bypass -File monitoring/wazuh/setup-wazuh.ps1
+docker compose -f monitoring/wazuh/docker-compose.yml up -d
+powershell -ExecutionPolicy Bypass -File monitoring/wazuh/install-agent-kind.ps1
+powershell -ExecutionPolicy Bypass -File monitoring/elk/build-dashboards.ps1
+
+# 4. Bootstrap & start TheHive 4 (Phase 8)
+powershell -ExecutionPolicy Bypass -File ir/thehive/setup-thehive.ps1 -InitConfigOnly
+docker compose -f ir/thehive/docker-compose.yml up -d
+powershell -ExecutionPolicy Bypass -File ir/thehive/setup-thehive.ps1
+
+# 5. Run unified End-to-End Verification Orchestrator (Phase 10)
+powershell -ExecutionPolicy Bypass -File ci/demo-e2e.ps1
+# Add -IncludeSonarQube if SonarQube container is running
+```
